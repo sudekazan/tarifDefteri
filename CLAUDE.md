@@ -11,7 +11,7 @@ Kişisel tarif defteri: klasörler, zengin metinli tarif oluşturma, yemek yapma
 - Ekranlar: `lib/sayfalar/` (çoğu), `lib/screens/` (ayarlar, tema, güncelleme)
 - Durum: `lib/managers/app_state_manager.dart`. Modeller: `lib/tarifler_data/`
 - Servisler: `lib/services/` (firebase, ai_recipe, ad, revenuecat, review, analytics)
-- Yapay zekâ sunucusu: `backend/server.js` (Express, Render'da `tarif-defteri-api.onrender.com`, OpenRouter). Anahtarlar Render ortam değişkenlerinde.
+- Yapay zekâ sunucusu: `backend/server.js` (Express, OpenRouter). Kendi sunucumuzda (oculeth VPS) Docker ile `tarif-api` servisi olarak çalışır: `api.dijitaltarifdefteri.com.tr`. Ana site (`dijitaltarifdefteri.com.tr`, `www`, `app-ads.txt`) de aynı servisten (`backend/public/`) sunulur. Sunucu ayarları `~/sunucu` deposunda (Caddyfile, compose.yml); `main`'e birleştirince GitHub Actions sunucuyu günceller. Anahtarlar GitHub Secrets'ta (`TARIF_API_ENV`). Render ve Netlify artık kullanılmıyor.
 - `functions/index.js` içindeki `generateRecipe` yorum satırında; yapay zekâ istekleri `backend/` üzerinden gidiyor.
 
 # Komutlar
@@ -55,3 +55,4 @@ cd backend && npm start
 - 2026-11-11: Telefon dikeye kilitli (iPad döner). Değerlendirme isteğinde 7 gün ilk açılıştan sayılır. Zamanlayıcı bildirimi yaklaşık zamanlı kalır.
 - 2026-11-11: Crashlytics ve "silinenler listesi" (silinen tarifin başka cihazdan geri gelmesi) yayından sonraya.
 - 2026-11-16: Koyu mod kahverengi yerine nötr "Kömür" paleti (zemin #141414, yumuşak terrakota #E07A5A); web sitesi (hosting/) yalnızca açık mod.
+- 2026-11-27: Sunucu ve site yalnızca kendi sunucumuzda; Render ve Netlify bırakıldı.
