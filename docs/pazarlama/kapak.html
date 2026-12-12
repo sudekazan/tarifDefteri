@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Tarifly kapak</title>
+<style>
+  @font-face { font-family: "Caveat"; src: url("../../assets/fonts/Caveat-Bold.ttf"); font-weight: 700; }
+  @font-face { font-family: "Quicksand"; src: url("../../assets/fonts/Quicksand-Medium.ttf"); font-weight: 500; }
+  @font-face { font-family: "Quicksand"; src: url("../../assets/fonts/Quicksand-Bold.ttf"); font-weight: 700; }
+
+  html, body { margin: 0; padding: 0; }
+  body { width: 1080px; height: 1080px; overflow: hidden; }
+
+  .kapak {
+    position: relative;
+    width: 1080px; height: 1080px;
+    background: #FFFBEB;
+    font-family: "Quicksand", sans-serif;
+    color: #0F172A;
+    overflow: hidden;
+    display: flex; flex-direction: column; align-items: center;
+    box-sizing: border-box;
+    padding: 70px 60px 0;
+  }
+
+  /* Yumuşak arka plan lekeleri */
+  .leke { position: absolute; border-radius: 50%; filter: blur(2px); }
+  .leke.l1 { width: 520px; height: 520px; background: #FFEDD5; top: -180px; right: -160px; }
+  .leke.l2 { width: 460px; height: 460px; background: #D1FAE5; bottom: -200px; left: -170px; opacity: .8; }
+  .leke.l3 { width: 160px; height: 160px; background: #FFE4E6; top: 380px; left: -60px; opacity: .9; }
+
+  .ust { position: relative; display: flex; align-items: center; gap: 22px; }
+  .logo {
+    width: 116px; height: 116px; border-radius: 34px;
+    background: #FFFFFF;
+    box-shadow: 0 14px 30px rgba(154, 52, 18, .14), inset 0 -6px 0 #F2E6E2;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .logo img { width: 84px; height: 84px; object-fit: contain; }
+  .marka { font-weight: 700; font-size: 58px; color: #9A3412; letter-spacing: .5px; }
+
+  h1 {
+    position: relative;
+    font-family: "Caveat", cursive; font-weight: 700;
+    font-size: 132px; line-height: 1; color: #9A3412; white-space: nowrap;
+    margin: 40px 0 0; text-align: center;
+  }
+  .alt {
+    position: relative;
+    font-weight: 500; font-size: 38px; line-height: 1.35; color: #475569; white-space: nowrap;
+    margin: 18px 0 0; text-align: center;
+  }
+  .alt b { color: #0F172A; font-weight: 700; }
+
+  .kartlar { position: relative; display: flex; gap: 28px; margin-top: 54px; }
+  .kart {
+    width: 284px; height: 236px; box-sizing: border-box;
+    background: #FFFFFF; border-radius: 40px;
+    box-shadow: 0 18px 36px rgba(154, 52, 18, .12), inset 0 -8px 0 #F2E6E2;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    padding: 0 18px; text-align: center;
+  }
+  .ikon {
+    width: 92px; height: 92px; border-radius: 30px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ikon svg { width: 50px; height: 50px; }
+  .ikon.t { background: #FFEDD5; color: #9A3412; }
+  .ikon.a { background: #D1FAE5; color: #065F46; }
+  .ikon.p { background: #FFE4E6; color: #BE123C; }
+  .kart span { font-weight: 700; font-size: 33px; line-height: 1.15; color: #0F172A; }
+
+  .alt-bant { position: relative; margin-top: 62px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .dugme {
+    background: #C2410C; color: #FFFFFF;
+    font-weight: 700; font-size: 46px;
+    padding: 26px 72px; border-radius: 999px;
+    box-shadow: 0 10px 0 #7C2D12, 0 22px 36px rgba(124, 45, 18, .25);
+  }
+  .magaza { font-weight: 700; font-size: 32px; color: #475569; margin-top: 12px; }
+  .magaza i { font-style: normal; color: #C2410C; margin: 0 14px; }
+</style>
+</head>
+<body>
+<div class="kapak">
+  <div class="leke l1"></div>
+  <div class="leke l2"></div>
+  <div class="leke l3"></div>
+
+  <div class="ust">
+    <div class="logo"><img src="../../assets/logo.png" alt=""></div>
+    <div class="marka">Tarifly</div>
+  </div>
+
+  <h1>Bugün ne pişirsem?</h1>
+  <p class="alt">Tüm tariflerin <b>tek yerde</b>, akşam derdi bitsin.</p>
+
+  <div class="kartlar">
+    <div class="kart">
+      <div class="ikon t">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      </div>
+      <span>Tarif<br>klasörleri</span>
+    </div>
+    <div class="kart">
+      <div class="ikon a">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
+      </div>
+      <span>Yapay zekâyla<br>tarif</span>
+    </div>
+    <div class="kart">
+      <div class="ikon p">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.8l2.4 11.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2l1.6-7.3H6.2"/></svg>
+      </div>
+      <span>Alışveriş<br>listesi</span>
+    </div>
+  </div>
+
+  <div class="alt-bant">
+    <div class="dugme">Ücretsiz indir</div>
+    <div class="magaza">App Store<i>•</i>Google Play</div>
+  </div>
+</div>
+</body>
+</html>
