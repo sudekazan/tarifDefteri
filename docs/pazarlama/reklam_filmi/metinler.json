@@ -1,0 +1,39 @@
+{
+ "ana": [
+  "Akşam oldu... Yine aynı soru: bugün ne pişirsem?",
+  "Dolapta ne varsa yaz, gerisi kolay.",
+  "Şefin sana hemen bir tarif çıkarsın.",
+  "Bak, malzemesi de hazır, yapılışı da.",
+  "Sen pişirirken o da sana adım adım eşlik etsin.",
+  "Eksik mi var? Listene ekle, markette unutma.",
+  "Bütün tariflerin de hep elinin altında.",
+  "Tarifly. Hadi, ücretsiz indir."
+ ],
+ "ne_pisirsem": [
+  "Dolap dolu... ama aklına hiçbir şey gelmiyor, değil mi?",
+  "Elinde ne varsa yaz, gerisini şefe bırak.",
+  "O da sana özel bir tarif hazırlasın.",
+  "İşte bu kadar. Malzemeler de hazır, adımlar da.",
+  "Tarifly. Hadi, ücretsiz indir."
+ ],
+ "yemek_modu": [
+  "Yemek yaparken, nerede kalmıştım diye aramaktan sıkıldın mı?",
+  "Önce malzemelerini işaretle.",
+  "Sonra adım adım ilerle, hiç acele etme.",
+  "Zamanlayıcıyı da kur, çorban taşmasın.",
+  "Tarifly. Hadi, ücretsiz indir."
+ ],
+ "alisveris": [
+  "Markettesin... ama ne alacaktın, hatırlamıyorsun.",
+  "Tarifteki malzemeye bir kez dokun, hemen listene eklensin.",
+  "Aldıkça işaretle, eve eksik dönme.",
+  "Tarifly. Hadi, ücretsiz indir."
+ ],
+ "defter": [
+  "O güzel tarif neredeydi? Ekran görüntülerinde mi, notlarda mı?",
+  "Hepsini tek yerde topla, klasörlere ayır.",
+  "En sevdiklerin hep elinin altında olsun.",
+  "Arkadaşın da mı istedi? Bağlantısını gönder, yeter.",
+  "Tarifly. Hadi, ücretsiz indir."
+ ]
+}
