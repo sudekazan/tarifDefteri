@@ -1,6 +1,7 @@
 node_modules
 .env
 .env.*
+test
 test_endpoints.js
 test_ip_limit.sh
 Dockerfile

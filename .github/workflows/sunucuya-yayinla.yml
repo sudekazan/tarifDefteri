@@ -1,5 +1,6 @@
 name: sunucuya-yayinla
-# backend/ değişince API imajını derler, ghcr.io'ya yükler ve kendi sunucuda servisi günceller.
+# backend/ değişince önce testleri çalıştırır; geçerse API imajını derler, ghcr.io'ya yükler ve
+# kendi sunucuda servisi günceller. Test kırılırsa yayın başlamaz.
 on:
   push:
     branches: [main]
@@ -9,11 +10,17 @@ on:
 concurrency: sunucuya-yayinla
 permissions:
   contents: read
-  packages: write
 
 jobs:
+  testler:
+    uses: ./.github/workflows/testler.yml
+
   yayinla:
+    needs: testler
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     env:
       SERVER_IP: ${{ secrets.SERVER_IP }}
     steps:
