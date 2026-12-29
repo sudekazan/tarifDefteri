@@ -17,6 +17,7 @@ import '../utils/tarif_paylas.dart';
 import 'klasor_kayit.dart';
 import '../services/analytics_service.dart';
 import '../utils/arama_metni.dart';
+import '../services/bulut_gonderici.dart';
 import '../services/firebase_service.dart';
 import '../services/ad_service.dart';
 import '../utils/klasor_adi.dart';
@@ -231,7 +232,10 @@ class _KlasorlerState extends State<Klasorler> {
     await prefs.setStringList('klasorler', klasorJsonList);
 
     // Firebase beklenmez: internet yokken yazma bitmez, liste yenilenmezdi.
-    unawaited(_firebaseService.saveKlasorToFirebase(yeniKlasor));
+    unawaited(BulutGonderici.ornek.gonder(
+      klasorIsi(yeniKlasor.klasor_id),
+      () => _firebaseService.saveKlasorToFirebase(yeniKlasor),
+    ));
     AnalyticsService.klasorOlusturuldu(klasorSayisi: klasorJsonList.length);
 
     _klasorleriYukle().then((_) {
@@ -272,7 +276,11 @@ class _KlasorlerState extends State<Klasorler> {
   /// Silinen klasörü Firebase'den, içindeki tariflerin görsellerini de
   /// cihazdan ve buluttan siler.
   Future<void> _klasoruBuluttanSil(int klasorId, List<String> tariflerJson) async {
-    unawaited(_firebaseService.deleteKlasorFromFirebase(klasorId));
+    unawaited(BulutGonderici.ornek.gonder(
+      klasorIsi(klasorId),
+      () => _firebaseService.deleteKlasorFromFirebase(klasorId),
+      gecersizKilinan: klasordekiTarifIsleri(klasorId),
+    ));
     for (final tarifStr in tariflerJson) {
       try {
         await _firebaseService.deleteImagesForTarif(TarifData.fromMap(json.decode(tarifStr)));
@@ -336,7 +344,10 @@ class _KlasorlerState extends State<Klasorler> {
 
     klasor.klasor_adi = yeniAd;
     klasor.updatedAt = DateTime.now().millisecondsSinceEpoch;
-    unawaited(_firebaseService.saveKlasorToFirebase(klasor));
+    unawaited(BulutGonderici.ornek.gonder(
+      klasorIsi(klasor.klasor_id),
+      () => _firebaseService.saveKlasorToFirebase(klasor),
+    ));
 
     _klasorleriYukle().then((_) {
       _filtreleKlasorler(aramaController.text);
@@ -766,7 +777,10 @@ class _FavoriTariflerSayfasiState extends State<FavoriTariflerSayfasi> {
         await prefs.setStringList(key, tariflerJson);
       }
       // Firebase'de de güncelle
-      await _firebaseService.updateTarifInFirebase(tarif);
+      unawaited(tarifiArkadanBulutaGonder(
+        tarif,
+        _firebaseService.updateTarifInFirebase,
+      ));
     } catch (e) {
       debugPrint('Favori güncelleme hatası: $e');
     }
@@ -789,8 +803,11 @@ class _FavoriTariflerSayfasiState extends State<FavoriTariflerSayfasi> {
       await prefs.setStringList(key, tariflerJson);
 
       // Firebase'den de sil
-      await _firebaseService.deleteTarifFromFirebase(
-          tarif.klasor_id, tarif.tarif_id);
+      unawaited(BulutGonderici.ornek.gonder(
+        tarifIsi(tarif.klasor_id, tarif.tarif_id),
+        () => _firebaseService.deleteTarifFromFirebase(
+            tarif.klasor_id, tarif.tarif_id),
+      ));
 
       // Görselleri (yerel + bulut) de sil, yetim dosya kalmasın
       await _firebaseService.deleteImagesForTarif(tarif);

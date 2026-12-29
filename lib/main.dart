@@ -13,6 +13,7 @@ import 'sayfalar/ana_kabuk.dart';
 import 'services/revenuecat_service.dart';
 import 'services/review_service.dart';
 import 'screens/update_screen.dart';
+import 'widgets/bulut_hata_uyarisi.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -120,9 +121,11 @@ class MyApp extends StatelessWidget {
             darkTheme: _koyuTema,
             themeMode: appState.isDarkMode ? ThemeMode.dark : ThemeMode.light,
             home: TarifDefteriUpgradeAlert(
-              child: AnaKabuk(
-                isDarkMode: appState.isDarkMode,
-                onDarkModeChanged: appState.changeDarkMode,
+              child: BulutHataUyarisi(
+                child: AnaKabuk(
+                  isDarkMode: appState.isDarkMode,
+                  onDarkModeChanged: appState.changeDarkMode,
+                ),
               ),
             ),
             navigatorObservers: [AnaKabuk.rotaGozlemcisi],

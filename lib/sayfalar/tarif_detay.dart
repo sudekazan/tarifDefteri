@@ -253,32 +253,14 @@ class _TarifDetayState extends State<TarifDetay> {
   }
 
   Future<void> _moveTarif(int newKlasorId) async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    
-    // Eski klasörden çıkar
-    String oldKey = 'tarifler_${widget.tarif.klasor_id}';
-    List<String> oldList = prefs.getStringList(oldKey) ?? [];
-    oldList.removeWhere((t) {
-      var map = json.decode(t);
-      return map['tarif_id'] == widget.tarif.tarif_id;
-    });
-    await prefs.setStringList(oldKey, oldList);
-    
-    // Firebase'den eski doc'u sil
-    FirebaseService fs = FirebaseService();
-    await fs.deleteTarifFromFirebase(widget.tarif.klasor_id, widget.tarif.tarif_id);
-    
-    // Yeni klasöre ekle
-    widget.tarif.klasor_id = newKlasorId;
-    widget.tarif.updatedAt = DateTime.now().millisecondsSinceEpoch;
-    String newKey = 'tarifler_$newKlasorId';
-    List<String> newList = prefs.getStringList(newKey) ?? [];
-    newList.add(json.encode(widget.tarif.toMap()));
-    await prefs.setStringList(newKey, newList);
-    
-    // Firebase'e yeni doc olarak ekle
-    await fs.saveTarifToFirebase(widget.tarif);
-    
+    final servis = FirebaseService();
+    await tarifiTasi(
+      widget.tarif,
+      newKlasorId,
+      kaydet: servis.saveTarifToFirebase,
+      sil: servis.deleteTarifFromFirebase,
+    );
+
     if (!mounted) return;
     
     KilBildirim.goster(

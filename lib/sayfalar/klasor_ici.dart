@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 import '../utils/tarif_paylas.dart';
 import 'dart:io';
+import '../services/bulut_gonderici.dart';
 import '../services/firebase_service.dart';
 import '../services/ad_service.dart';
 import '../widgets/banner_ad_widget.dart';
@@ -185,8 +186,11 @@ class _KlasorIciState extends State<KlasorIci> {
     await tarifiCihazdanSil(widget.klasorData.klasor_id, tarif.tarif_id);
 
     // Firebase'den ve görsellerden (yerel + bulut) de sil; beklenmez.
-    unawaited(_firebaseService.deleteTarifFromFirebase(
-        widget.klasorData.klasor_id, tarif.tarif_id));
+    final klasorId = widget.klasorData.klasor_id;
+    unawaited(BulutGonderici.ornek.gonder(
+      tarifIsi(klasorId, tarif.tarif_id),
+      () => _firebaseService.deleteTarifFromFirebase(klasorId, tarif.tarif_id),
+    ));
     unawaited(_firebaseService.deleteImagesForTarif(tarif));
 
     _tarifleriYukle();
@@ -206,7 +210,10 @@ class _KlasorIciState extends State<KlasorIci> {
       tariflerJson[idx] = json.encode(map);
       await prefs.setStringList(key, tariflerJson);
     }
-    await _firebaseService.updateTarifInFirebase(tarif);
+    unawaited(tarifiArkadanBulutaGonder(
+      tarif,
+      _firebaseService.updateTarifInFirebase,
+    ));
   }
 
   Future<void> _tarifPaylas(BuildContext dugmeContext, TarifData tarif) => tarifiPaylas(

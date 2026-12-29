@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/ai_recipe_service.dart';
 import '../services/revenuecat_service.dart';
+import '../services/bulut_gonderici.dart';
 import '../services/firebase_service.dart';
 import '../services/ad_service.dart';
 import '../tarifler_data/tarif_data.dart';
@@ -176,7 +177,10 @@ class _BugunNePisisemSayfasiState extends State<BugunNePisisemSayfasi> {
     );
     klasorJsonList.add(json.encode(yeniKlasor.toMap()));
     await prefs.setStringList('klasorler', klasorJsonList);
-    unawaited(_firebaseService.saveKlasorToFirebase(yeniKlasor));
+    unawaited(BulutGonderici.ornek.gonder(
+      klasorIsi(yeniKlasorId),
+      () => _firebaseService.saveKlasorToFirebase(yeniKlasor),
+    ));
 
     if (mounted) {
       setState(() {
