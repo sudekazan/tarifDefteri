@@ -1,7 +1,7 @@
 name: tarif_defteri
 description: "Tarifly - Kişisel tarif koleksiyonunuzu oluşturun, düzenleyin ve favorilerinizi yönetin. Fotoğraflarla zenginleştirilmiş tariflerinizi organize edin."
 publish_to: 'none'
-version: 1.0.24+53
+version: 1.0.27+56
 
 environment:
   sdk: ^3.8.1
@@ -10,7 +10,6 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.2
-  uuid: ^4.3.3
   shared_preferences: ^2.2.3
   image_picker: ^1.0.7
   share_plus: ^7.2.1
@@ -18,15 +17,11 @@ dependencies:
   provider: ^6.1.1
   path_provider: ^2.1.2
   path: ^1.9.0
-  flutter_quill: ^11.4.1
-  flutter_quill_extensions: ^11.0.0
-  showcaseview: ^4.0.1
   package_info_plus: ^8.0.0
   google_mobile_ads: ^8.0.0
   firebase_core: ^3.3.0
   firebase_auth: ^5.1.4
   cloud_firestore: ^5.2.1
-  cloud_functions: ^5.1.0
   # google_sign_in: ^6.2.1  # Geçici olarak kaldırıldı - pod dependency conflict
   google_fonts: ^6.1.0
   easy_localization: ^3.0.0
@@ -42,6 +37,10 @@ dependencies:
   sign_in_with_apple: ^8.2.0
   crypto: ^3.0.8
   lottie: ^3.8.2
+  flutter_local_notifications: ^22.3.3
+  timezone: ^0.11.2
+  cached_network_image: ^4.0.6
+  app_links: ^7.2.2
 
 
 dev_dependencies:
@@ -61,15 +60,17 @@ flutter_icons:
 
 flutter_native_splash:
   image: assets/logo.png
-  color: "#F8F9FC"
+  color: "#FFFBEB"
   image_dark: assets/logo.png
-  color_dark: "#10121A"
+  color_dark: "#141414"
   android_gravity: center
   ios_content_mode: center
 
 flutter:
   uses-material-design: true
   assets:
-    - assets/logo.png
+    - assets/google_g.png
+    # Quicksand 500/700 ve Caveat 700 (google_fonts adı uyan dosyayı kendisi bulur)
+    - assets/fonts/
     - assets/lang/
     - assets/animations/

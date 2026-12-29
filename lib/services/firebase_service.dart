@@ -14,6 +14,7 @@ import '../tarifler_data/tarif_data.dart';
 import '../tarifler_data/klasor_data.dart';
 import '../utils/error_helper.dart';
 import 'revenuecat_service.dart';
+import 'tarif_paylasim_service.dart';
 
 /// Kullanıcı Google/Apple sign-in akışını kendi isteğiyle iptal ettiğinde
 /// (ör. hesap seçim ekranını kapatınca) fırlatılır; bu durumda hata
@@ -223,9 +224,10 @@ class FirebaseService {
     }
   }
 
-  // Tarifi güncelle
-  Future<void> updateTarifInFirebase(TarifData tarif) async {
-    if (!isUserLoggedIn) return;
+  // Tarifi güncelle — fotoğrafların son yollarını (yüklenenler için bulut
+  // adresi) döndürür
+  Future<List<String>> updateTarifInFirebase(TarifData tarif) async {
+    if (!isUserLoggedIn) return tarif.tarif_resimler;
 
     try {
       // Yerel fotağrafları buluta yükle ve yolları güncelle
@@ -244,8 +246,10 @@ class FirebaseService {
         'isFavorite': tarif.isFavorite,
         'updatedAt': tarif.updatedAt,
       });
+      return guncelResimler;
     } catch (e) {
       debugPrint('Tarif güncelleme hatası: $e');
+      return tarif.tarif_resimler;
     }
   }
 
@@ -283,47 +287,6 @@ class FirebaseService {
       await backupToFirebase(klasorler, tariflerMap);
     } catch (e) {
       debugPrint('Local verileri Firebase\'e yedekleme hatası: $e');
-    }
-  }
-
-  Future<void> restoreFromFirebaseToLocal() async {
-    if (!isUserLoggedIn) return;
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-
-      final klasorler = await loadKlasorlerFromFirebase();
-
-      final List<String> klasorJsonList = klasorler.map((klasor) {
-        final map = {
-          'klasor_id': klasor.klasor_id,
-          'klasor_adi': klasor.klasor_adi,
-          'iconCode': klasor.iconCode,
-        };
-        return json.encode(map);
-      }).toList();
-
-      await prefs.setStringList('klasorler', klasorJsonList);
-
-      for (final klasor in klasorler) {
-        final tarifler = await loadTariflerFromFirebase(klasor.klasor_id);
-        final key = 'tarifler_${klasor.klasor_id}';
-        final List<String> tariflerJson = tarifler.map((tarif) {
-          final map = {
-            'tarif_id': tarif.tarif_id,
-            'tarif_adi': tarif.tarif_adi,
-            'tarif_aciklama': tarif.tarif_aciklama,
-            'tarif_aciklama_json': tarif.tarif_aciklama_json,
-            'tarif_resimler': tarif.tarif_resimler,
-            'klasor_id': tarif.klasor_id,
-            'isFavorite': tarif.isFavorite,
-          };
-          return json.encode(map);
-        }).toList();
-        await prefs.setStringList(key, tariflerJson);
-      }
-    } catch (e) {
-      debugPrint('Firebase\'den local\'e veri çekme hatası: $e');
     }
   }
 
@@ -586,6 +549,86 @@ class FirebaseService {
     ).join();
   }
 
+  /// Çıkıştan önce çağrılır: cihazdaki tüm klasör ve tarifleri (fotoğraflar
+  /// dahil) buluta yazar ve sunucuya gerçekten ulaştıklarını doğrular.
+  /// Hepsi buluttaysa true döner. [sure] içinde bitmezse (ör. internet yok)
+  /// ya da bir şey eksik kalırsa false döner; çıkış cihazdaki kopyayı
+  /// sildiği için kullanıcı o durumda uyarılmalıdır.
+  Future<bool> cikisOncesiYedekle({
+    Duration sure = const Duration(seconds: 30),
+  }) async {
+    if (!isUserLoggedIn) return true;
+    try {
+      return await _yedekleVeDogrula().timeout(sure);
+    } catch (e) {
+      debugPrint('Çıkış öncesi yedekleme tamamlanamadı: $e');
+      return false;
+    }
+  }
+
+  Future<bool> _yedekleVeDogrula() async {
+    final kullanici = _firestore.collection('users').doc(userId);
+    final prefs = await SharedPreferences.getInstance();
+    final klasorJsonList = prefs.getStringList('klasorler') ?? [];
+
+    final klasorIdleri = <String>{};
+    final tarifIdleri = <String>{};
+    var batch = _firestore.batch();
+    var bekleyen = 0;
+    Future<void> yaz(DocumentReference ref, Map<String, dynamic> veri) async {
+      batch.set(ref, veri, SetOptions(merge: true));
+      if (++bekleyen >= 400) {
+        await batch.commit();
+        batch = _firestore.batch();
+        bekleyen = 0;
+      }
+    }
+
+    for (int i = 0; i < klasorJsonList.length; i++) {
+      final map = json.decode(klasorJsonList[i]);
+      final int klasorId = map['klasor_id'] ?? i + 1;
+      klasorIdleri.add('$klasorId');
+      await yaz(kullanici.collection('klasorler').doc('$klasorId'), {
+        'klasor_id': klasorId,
+        'klasor_adi': map['klasor_adi'],
+        'iconCode': map['iconCode'] ?? 0xe2c7,
+        if (map['updatedAt'] != null) 'updatedAt': map['updatedAt'],
+      });
+
+      for (final e in prefs.getStringList('tarifler_$klasorId') ?? <String>[]) {
+        final tarif = TarifData.fromMap(json.decode(e));
+        final resimler = await _checkAndUploadLocalImages(tarif.tarif_resimler);
+        // Dosyası cihazda duran ama yüklenemeyen fotoğraf: yedek eksik.
+        if (resimler.any((p) => !p.startsWith('http') && File(p).existsSync())) {
+          return false;
+        }
+        final belgeId = '${klasorId}_${tarif.tarif_id}';
+        tarifIdleri.add(belgeId);
+        await yaz(kullanici.collection('tarifler').doc(belgeId), {
+          'tarif_id': tarif.tarif_id,
+          'tarif_adi': tarif.tarif_adi,
+          'tarif_aciklama': tarif.tarif_aciklama,
+          'tarif_aciklama_json': tarif.tarif_aciklama_json,
+          'tarif_resimler': resimler,
+          'klasor_id': klasorId,
+          'isFavorite': tarif.isFavorite,
+          'updatedAt': tarif.updatedAt,
+        });
+      }
+    }
+    if (bekleyen > 0) await batch.commit();
+
+    // Daha önce sıraya girmiş yazmalar da sunucuya ulaşsın.
+    await _firestore.waitForPendingWrites();
+
+    // Önbellekten değil sunucudan oku: her şey gerçekten orada mı?
+    const sunucudan = GetOptions(source: Source.server);
+    final sunucuKlasorler = await kullanici.collection('klasorler').get(sunucudan);
+    final sunucuTarifler = await kullanici.collection('tarifler').get(sunucudan);
+    return sunucuKlasorler.docs.map((d) => d.id).toSet().containsAll(klasorIdleri) &&
+        sunucuTarifler.docs.map((d) => d.id).toSet().containsAll(tarifIdleri);
+  }
+
   // Çıkış yap
   Future<void> signOut() async {
     await _auth.signOut();
@@ -649,6 +692,10 @@ class FirebaseService {
 
     final currentUserId = userId!;
 
+    // 0. Paylaşım linkleriyle herkese açılmış tarif kopyalarını sil
+    await TarifPaylasimService(firestore: _firestore, auth: _auth)
+        .kullanicininPaylasimlariniSil(currentUserId);
+
     // 1. Kullanıcının tüm tariflerini sil
     final tariflerSnapshot = await _firestore
         .collection('users')
@@ -711,129 +758,6 @@ class FirebaseService {
     if (user == null || user.email == null) throw ReauthRequiredException();
     final credential = EmailAuthProvider.credential(email: user.email!, password: password);
     await user.reauthenticateWithCredential(credential);
-  }
-
-  // ADIM 4: AI Tarafından Üretilen Tarifi Veritabanına Kaydetme
-  Future<void> saveGeneratedRecipeToFirestore(Map<String, dynamic> recipeData, int klasorId) async {
-    if (!isUserLoggedIn) throw Exception('Kullanıcı giriş yapmamış');
-
-    try {
-      final int newTarifId = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-
-      // Malzemeleri alt başlıklarıyla beraber düzenli bir metne çevir
-      StringBuffer malzemelerText = StringBuffer();
-      if (recipeData['icindekiler'] != null) {
-        for (var bolum in recipeData['icindekiler']) {
-          String bolumAdi = bolum['bolum_adi'] ?? '';
-          // Eğer bölüm adı "Genel" değilse ve boş değilse başlık olarak ekle
-          if (bolumAdi.isNotEmpty && bolumAdi != 'Genel') {
-            malzemelerText.writeln('\n--- $bolumAdi ---');
-          }
-          
-          if (bolum['malzemeler'] != null) {
-            for (var malzeme in bolum['malzemeler']) {
-              malzemelerText.writeln('• $malzeme');
-            }
-          }
-        }
-      }
-
-      // Adımları numaralı liste yap
-      StringBuffer adimlarText = StringBuffer(); 
-      if (recipeData['adimlar'] != null) {
-        int stepNum = 1;
-        for (var adim in recipeData['adimlar']) {
-          adimlarText.writeln('$stepNum. $adim');
-          stepNum++;
-        }
-      }
-
-      // Püf noktası varsa ekle
-      String pufNoktasi = recipeData['puf_noktasi'] != null 
-          ? "\n\n💡 Püf Noktası:\n${recipeData['puf_noktasi']}" 
-          : "";
-
-      String fullDescription = 
-          "📝 MALZEMELER:${malzemelerText.toString()}"
-          "\n\n👩‍🍳 YAPILIŞI:\n${adimlarText.toString()}"
-          "$pufNoktasi"
-          "\n\n🔥 Kalori: ${recipeData['kalori'] ?? 'Belirtilmedi'}"
-          "\n⏱️ Süre: ${recipeData['tahmini_sure'] ?? 'Belirtilmedi'}";
-      
-      List<Map<String, dynamic>> sections = [];
-      
-      if (recipeData['icindekiler'] != null) {
-        for (var bolum in recipeData['icindekiler']) {
-          String bolumAdi = bolum['bolum_adi'] ?? '';
-          List<dynamic>? malzemelerList = bolum['malzemeler'];
-          
-          if (malzemelerList != null) {
-            String sectionType = 'malzemeler';
-            if (bolumAdi.toLowerCase().contains('sos')) sectionType = 'sos';
-            else if (bolumAdi.toLowerCase().contains('hamur')) sectionType = 'hamur';
-            else if (bolumAdi.toLowerCase().contains('harç') || bolumAdi.toLowerCase().contains('iç')) sectionType = 'harc';
-            else if (bolumAdi.toLowerCase().contains('şerbet') || bolumAdi.toLowerCase().contains('serbet')) sectionType = 'serbet';
-            
-            sections.add({
-              'title': (bolumAdi.isNotEmpty && bolumAdi != 'Genel') ? bolumAdi : 'Malzemeler',
-              'type': sectionType,
-              'items': malzemelerList.map((e) => e.toString()).toList(),
-              'isExpanded': true
-            });
-          }
-        }
-      }
-
-      if (recipeData['adimlar'] != null) {
-        sections.add({
-          'title': 'Yapılışı',
-          'type': 'yapilis',
-          'items': (recipeData['adimlar'] as List).map((e) => e.toString()).toList(),
-          'isExpanded': true
-        });
-      }
-
-      if (recipeData['puf_noktasi'] != null && recipeData['puf_noktasi'].toString().isNotEmpty) {
-        sections.add({
-          'title': 'Püf Noktası',
-          'type': 'puf_noktasi',
-          'items': [recipeData['puf_noktasi'].toString()],
-          'isExpanded': true
-        });
-      }
-
-      String tarifAciklamaJson = '';
-      try {
-        tarifAciklamaJson = json.encode(sections);
-      } catch (e) {
-        debugPrint('JSON encoding error in AI save: $e');
-      }
-
-      final tarifMap = {
-        'tarif_id': newTarifId,
-        'tarif_adi': recipeData['baslik'],
-        'tarif_aciklama': fullDescription,
-        'tarif_aciklama_json': tarifAciklamaJson,
-        'tarif_resimler': [],
-        'klasor_id': klasorId,
-        'isFavorite': false,
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': DateTime.now().millisecondsSinceEpoch, // Use int for sync compatibility
-        'source': 'AI',
-      };
-
-      await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('tarifler')
-          .doc('${klasorId}_${newTarifId}')
-          .set(tarifMap);
-          
-      debugPrint('AI tarifi başarıyla kaydedildi.');
-    } catch (e) {
-      debugPrint('AI tarifi kaydetme hatası: $e');
-      throw e;
-    }
   }
 
   // Görseli Firebase Storage'a yükle

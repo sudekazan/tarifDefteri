@@ -4,16 +4,16 @@ import 'package:tarif_defteri/sayfalar/tarif_detay.dart';
 import 'package:tarif_defteri/tarifler_data/klasor_data.dart';
 import 'package:tarif_defteri/tarifler_data/tarif_data.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
 import 'dart:convert';
-import 'package:share_plus/share_plus.dart';
+import '../utils/tarif_paylas.dart';
 import 'dart:io';
 import '../services/firebase_service.dart';
 import '../services/ad_service.dart';
 import '../widgets/banner_ad_widget.dart';
-import '../services/analytics_service.dart';
 import '../utils/arama_metni.dart';
 import '../utils/klasor_adi.dart';
-import '../utils/magaza_linki.dart';
+import '../utils/tarif_kayit.dart';
 import '../widgets/kil/kil.dart';
 import '../widgets/tarif_ekle_alt_sayfasi.dart';
 import '../widgets/tarif_listesi_parcalari.dart';
@@ -84,8 +84,11 @@ class _KlasorIciState extends State<KlasorIci> {
               ? List<String>.from(map['tarif_resimler'])
               : [];
 
-          // Bozuk (http olmayan) yol varsa cloud'dan al
-          final bool bozukYolVar = mevcutResimler.any((p) => !p.startsWith('http'));
+          // Bozuk yol (bulut adresi değil ve dosyası cihazda yok) varsa
+          // cloud'dan al. Dosyası duran yerel fotoğraf henüz yüklenmemiş
+          // olabilir; ona dokunulmaz.
+          final bool bozukYolVar = mevcutResimler
+              .any((p) => !p.startsWith('http') && !File(p).existsSync());
           final cloudTarif = cloudMap[tid];
           if (bozukYolVar && cloudTarif != null && cloudTarif.tarif_resimler.isNotEmpty) {
             final cloudResimler = cloudTarif.tarif_resimler
@@ -151,8 +154,19 @@ class _KlasorIciState extends State<KlasorIci> {
       final kaldirilanResimler = eskiTarif.tarif_resimler
           .where((p) => !guncelTarif.tarif_resimler.contains(p))
           .toList();
+      // Önce cihaza yaz ve listeyi yenile; Firebase beklenmez (internet
+      // yokken yazma bitmez, düzenleme kaydedilmemiş gibi görünürdü).
+      guncelTarif.updatedAt = DateTime.now().millisecondsSinceEpoch;
+      tariflerJson[index] = json.encode(guncelTarif.toMap());
+      await prefs.setStringList(key, tariflerJson);
+
+      // Yerel fotoğrafları yükler, bulut adreslerini cihazdaki kayda yazar.
+      unawaited(tarifiArkadanBulutaGonder(
+        guncelTarif,
+        _firebaseService.updateTarifInFirebase,
+      ));
       if (kaldirilanResimler.isNotEmpty) {
-        await _firebaseService.deleteImagesForTarif(
+        unawaited(_firebaseService.deleteImagesForTarif(
           TarifData(
             tarif_id: eskiTarif.tarif_id,
             tarif_adi: eskiTarif.tarif_adi,
@@ -160,51 +174,20 @@ class _KlasorIciState extends State<KlasorIci> {
             tarif_resimler: kaldirilanResimler,
             klasor_id: eskiTarif.klasor_id,
           ),
-        );
+        ));
       }
-
-      // Yerel görselleri buluta yükle ve cloud URL'lerini al
-      List<String> cloudResimler = guncelTarif.tarif_resimler;
-      if (_firebaseService.isUserLoggedIn) {
-        List<String> yuklenmisList = [];
-        for (String path in guncelTarif.tarif_resimler) {
-          if (path.startsWith('http')) {
-            yuklenmisList.add(path);
-          } else if (path.isNotEmpty && File(path).existsSync()) {
-            String? cloudUrl = await _firebaseService.uploadImage(File(path));
-            yuklenmisList.add(cloudUrl ?? path);
-          } else {
-            yuklenmisList.add(path);
-          }
-        }
-        cloudResimler = yuklenmisList;
-        guncelTarif.tarif_resimler = cloudResimler;
-      }
-
-      guncelTarif.updatedAt = DateTime.now().millisecondsSinceEpoch;
-      tariflerJson[index] = json.encode(guncelTarif.toMap());
-      await prefs.setStringList(key, tariflerJson);
-
-      // Firebase'de de güncelle (artık cloud URL'ler ile)
-      await _firebaseService.updateTarifInFirebase(guncelTarif);
 
       _tarifleriYukle();
     }
   }
 
   Future<void> _tarifSil(TarifData tarif) async {
-    final tarif_id = tarif.tarif_id;
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String key = 'tarifler_${widget.klasorData.klasor_id}';
-    List<String> tariflerJson = prefs.getStringList(key) ?? [];
-    tariflerJson.removeWhere((e) => json.decode(e)['tarif_id'] == tarif_id);
-    await prefs.setStringList(key, tariflerJson);
+    await tarifiCihazdanSil(widget.klasorData.klasor_id, tarif.tarif_id);
 
-    // Firebase'den de sil
-    await _firebaseService.deleteTarifFromFirebase(widget.klasorData.klasor_id, tarif_id);
-
-    // Görselleri (yerel + bulut) de sil, yetim dosya kalmasın
-    await _firebaseService.deleteImagesForTarif(tarif);
+    // Firebase'den ve görsellerden (yerel + bulut) de sil; beklenmez.
+    unawaited(_firebaseService.deleteTarifFromFirebase(
+        widget.klasorData.klasor_id, tarif.tarif_id));
+    unawaited(_firebaseService.deleteImagesForTarif(tarif));
 
     _tarifleriYukle();
   }
@@ -226,66 +209,25 @@ class _KlasorIciState extends State<KlasorIci> {
     await _firebaseService.updateTarifInFirebase(tarif);
   }
 
-  Future<void> _tarifPaylas(BuildContext btnContext, TarifData tarif) async {
-    try {
-      String shareText = '📖 ${tarif.tarif_adi}\n\n';
-      shareText += tarif.tarif_aciklama;
-      shareText += '\n\n━━━━━━━━━━━━━━━━━━\n';
-      shareText += 'share_from_app'.tr();
-      shareText += '\n${'share_download_cta'.tr()} $magazaLinki';
-
-      // iOS için butonun konumunu al
-      final box = btnContext.findRenderObject() as RenderBox?;
-      final sharePositionOrigin = box != null
-        ? box.localToGlobal(Offset.zero) & box.size
-        : null;
-
-      await Share.share(
-        shareText,
-        subject: tarif.tarif_adi,
-        sharePositionOrigin: sharePositionOrigin,
+  Future<void> _tarifPaylas(BuildContext dugmeContext, TarifData tarif) => tarifiPaylas(
+        context: context,
+        dugmeContext: dugmeContext,
+        tarif: tarif,
+        kaynak: 'klasor_ici',
       );
-      AnalyticsService.tarifPaylasildi(kaynak: 'klasor_ici');
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('share_error_generic'.tr()),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 2),
-          ),
-        );
-      }
-    }
-  }
 
   void _silmeOnayi(TarifData tarif) {
-    final r = context.kil;
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('recipes_delete_title'.tr()),
-        content: Text('${tarif.tarif_adi}${'recipes_delete_confirm_suffix'.tr()}'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('common_no'.tr()),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              _tarifSil(tarif);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: r.hata,
-              foregroundColor: r.hataUstuYazi,
-              side: BorderSide.none,
-            ),
-            child: Text('common_yes'.tr()),
-          ),
-        ],
-      ),
-    );
+    KilDiyalog.onayIste(
+      context,
+      ikon: Icons.delete_outline_rounded,
+      tehlikeli: true,
+      baslik: 'recipes_delete_title'.tr(),
+      mesaj: '${tarif.tarif_adi}${'recipes_delete_confirm_suffix'.tr()}',
+      onayEtiketi: 'common_yes'.tr(),
+      vazgecEtiketi: 'common_no'.tr(),
+    ).then((onay) {
+      if (onay == true) _tarifSil(tarif);
+    });
   }
 
   Future<void> _tarifiAc(TarifData tarif) async {

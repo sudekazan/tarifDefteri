@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -10,15 +11,34 @@ import 'builders/app_theme_builder.dart';
 import 'sayfalar/ana_kabuk.dart';
 
 import 'services/revenuecat_service.dart';
+import 'services/review_service.dart';
 import 'screens/update_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Ekranlar dikey tasarlandı: telefon çevrilince yatay dönmesin. (iPad'de
+  // çoklu görev desteği nedeniyle sistem bu kilidi uygulamaz; orada döner.)
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+
+  // Fontlar uygulamanın içinden yüklenir, internetten indirilmez.
+  try {
+    await AppThemeBuilder.fontlariHazirla();
+  } catch (e) {
+    debugPrint('Font yükleme hatası: $e');
+  }
+
   try {
     await EasyLocalization.ensureInitialized();
   } catch (e) {
     debugPrint('EasyLocalization init error: $e');
+  }
+
+  // Değerlendirme isteğinin 7 günlük beklemesi ilk açılıştan sayılır.
+  try {
+    await ReviewService.ilkAcilisiKaydet();
+  } catch (e) {
+    debugPrint('İlk açılış tarihi kaydedilemedi: $e');
   }
 
   try {

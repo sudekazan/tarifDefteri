@@ -1,13 +1,18 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 
-import '../screens/settings_page.dart';
 import '../services/revenuecat_service.dart';
+import '../services/tarif_paylasim_service.dart';
 import '../widgets/banner_ad_widget.dart';
 import '../widgets/kil/kil.dart';
 import 'alisveris_listesi.dart';
 import 'bugun_ne_pisisem_sayfasi.dart';
 import 'klasorler.dart';
+import 'paylasilan_tarif_sayfasi.dart';
+import 'profil_sayfasi.dart';
 
 /// Uygulamanın ana kabuğu: alt sekme çubuğu ve dört sekme (Defterim,
 /// Ne pişirsem, Alışveriş, Profil).
@@ -59,8 +64,48 @@ class _SekmeSinyali extends ChangeNotifier {
 class _AnaKabukState extends State<AnaKabuk> with RouteAware {
   int _secili = AnaKabuk.defterim;
   final Set<int> _kurulanlar = {AnaKabuk.defterim};
-  final List<_SekmeSinyali> _sinyaller =
-      List.generate(AnaKabuk._sekmeSayisi, (_) => _SekmeSinyali());
+  final List<_SekmeSinyali> _sinyaller = List.generate(
+    AnaKabuk._sekmeSayisi,
+    (_) => _SekmeSinyali(),
+  );
+
+  StreamSubscription<Uri>? _linkAboneligi;
+
+  @override
+  void initState() {
+    super.initState();
+    // Tarifly paylaşım linkleri (uygulama kapalıyken açan ilk link dahil).
+    // Testte sahte sekmelerle çalışılır; link dinlenmez.
+    if (widget.sekmeKurucu == null) {
+      _linkAboneligi = AppLinks().uriLinkStream.listen(
+            _linkGeldi,
+            onError: (Object e) => debugPrint('Link dinleme hatası: $e'),
+          );
+    }
+  }
+
+  void _linkGeldi(Uri uri) {
+    final kod = linktenPaylasimKodu(uri);
+    if (kod == null || !mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PaylasilanTarifSayfasi(
+          kod: kod,
+          eklenince: _defterimiTazele,
+        ),
+      ),
+    );
+  }
+
+  /// Paylaşılan tarif eklenince Defterim sekmesi seçilir ve listesi tazelenir.
+  void _defterimiTazele() {
+    if (!mounted) return;
+    if (_secili != AnaKabuk.defterim) {
+      _sekmeyeGec(AnaKabuk.defterim);
+    } else {
+      _sinyaller[AnaKabuk.defterim].bildir();
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -72,6 +117,7 @@ class _AnaKabukState extends State<AnaKabuk> with RouteAware {
   @override
   void dispose() {
     AnaKabuk.rotaGozlemcisi.unsubscribe(this);
+    _linkAboneligi?.cancel();
     for (final s in _sinyaller) {
       s.dispose();
     }
@@ -99,6 +145,7 @@ class _AnaKabukState extends State<AnaKabuk> with RouteAware {
         return Klasorler(
           nePisirsemAc: () => _sekmeyeGec(AnaKabuk.nePisirsem),
           gorunduSinyali: _sinyaller[indeks],
+          sekmeSecili: () => _secili == AnaKabuk.defterim,
         );
       case AnaKabuk.nePisirsem:
         return BugunNePisisemSayfasi(
@@ -108,7 +155,7 @@ class _AnaKabukState extends State<AnaKabuk> with RouteAware {
       case AnaKabuk.alisveris:
         return AlisverisListesi(gorunduSinyali: _sinyaller[indeks]);
       default:
-        return SettingsPage(
+        return ProfilSayfasi(
           isDarkMode: widget.isDarkMode,
           onDarkModeChanged: widget.onDarkModeChanged,
           gorunduSinyali: _sinyaller[indeks],
@@ -140,9 +187,7 @@ class _AnaKabukState extends State<AnaKabuk> with RouteAware {
               context: context,
               removeBottom: true,
               // Pro durumu değişince banner baştan kurulur (Pro'da boş kalır).
-              child: BannerAdWidget(
-                key: ValueKey(RevenueCatService.isProUser),
-              ),
+              child: BannerAdWidget(key: ValueKey(RevenueCatService.isProUser)),
             ),
             KilSekmeCubugu(
               seciliIndeks: _secili,

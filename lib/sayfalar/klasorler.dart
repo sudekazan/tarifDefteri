@@ -10,16 +10,17 @@ import 'package:tarif_defteri/services/revenuecat_service.dart';
 import 'package:tarif_defteri/tarifler_data/klasor_data.dart';
 import 'package:tarif_defteri/tarifler_data/tarif_data.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:share_plus/share_plus.dart';
+import '../utils/tarif_paylas.dart';
 import 'klasor_kayit.dart';
 import '../services/analytics_service.dart';
 import '../utils/arama_metni.dart';
 import '../services/firebase_service.dart';
-import '../utils/magaza_linki.dart';
 import '../services/ad_service.dart';
 import '../utils/klasor_adi.dart';
+import '../utils/tarif_kayit.dart';
 import '../widgets/ana_sayfa_parcalari.dart';
 import '../widgets/kil/kil.dart';
 import '../widgets/tarif_ekle_alt_sayfasi.dart';
@@ -29,7 +30,12 @@ import 'tarif_ekleme_akisi.dart';
 /// Ana sayfa (Defterim sekmesi): başlık ve Pro rozeti, arama kutusu,
 /// "Bugün ne pişirsem" kartı ve iki sütunlu klasör kartları.
 class Klasorler extends StatefulWidget {
-  const Klasorler({super.key, this.nePisirsemAc, this.gorunduSinyali});
+  const Klasorler({
+    super.key,
+    this.nePisirsemAc,
+    this.gorunduSinyali,
+    this.sekmeSecili,
+  });
 
   /// "Bugün ne pişirsem" kartına dokununca çağrılır; kabukta o sekmeye geçer.
   /// Verilmezse sayfa üstüne açılır.
@@ -39,6 +45,10 @@ class Klasorler extends StatefulWidget {
   /// okunur (Ne pişirsem varsayılan klasör açmış ya da Profil'de çıkış
   /// yapılmış olabilir).
   final Listenable? gorunduSinyali;
+
+  /// Kabukta Defterim sekmesi şu an seçili mi? Açılış reklamı yalnızca
+  /// kullanıcı hâlâ ana ekrandayken gösterilir. Verilmezse seçili sayılır.
+  final bool Function()? sekmeSecili;
 
   @override
   State<Klasorler> createState() => _KlasorlerState();
@@ -50,6 +60,21 @@ class _KlasorlerState extends State<Klasorler> {
   TextEditingController aramaController = TextEditingController();
 
   final FirebaseService _firebaseService = FirebaseService();
+
+  /// Ana ekranın açıldığı an; açılış reklamının penceresi buradan sayılır.
+  final DateTime _acilisAni = DateTime.now();
+
+  /// Kullanıcı hâlâ ana ekranda ve bir şey yapmıyor mu? (Üstte sayfa, diyalog
+  /// ya da alt sayfa yok, Defterim sekmesi seçili, klavye kapalı.)
+  bool _anaEkrandaBosta() {
+    if (!mounted) return false;
+    final durum = WidgetsBinding.instance.lifecycleState;
+    if (durum != null && durum != AppLifecycleState.resumed) return false;
+    if (widget.sekmeSecili?.call() == false) return false;
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    if ((MediaQuery.maybeViewInsetsOf(context)?.bottom ?? 0) > 0) return false;
+    return true;
+  }
 
   @override
   void initState() {
@@ -64,13 +89,14 @@ class _KlasorlerState extends State<Klasorler> {
       int launchCount = prefs.getInt('app_launch_count') ?? 0;
       prefs.setInt('app_launch_count', launchCount + 1);
 
-      if (launchCount >= 2) {
-        Future.delayed(const Duration(seconds: 2), () {
-          if (mounted) {
-            AdService.loadAppOpenAd();
-            AdService.showAdIfAvailable();
-          }
-        });
+      // Reklam yalnızca açılıştan sonraki kısa pencerede yüklenirse ve
+      // kullanıcı hâlâ ana ekrandaysa gösterilir; geç yüklenirse bu açılışta
+      // hiç gösterilmez (kullanıcı yazarken tam ekran reklam çıkmasın).
+      if (launchCount >= 2 && mounted) {
+        AdService.acilisReklaminiGoster(
+          acilisAni: _acilisAni,
+          uygunMu: _anaEkrandaBosta,
+        );
       }
     });
     _temizleEskiKlasorler();
@@ -204,7 +230,8 @@ class _KlasorlerState extends State<Klasorler> {
     klasorJsonList.add(json.encode(yeniKlasor.toMap()));
     await prefs.setStringList('klasorler', klasorJsonList);
 
-    await _firebaseService.saveKlasorToFirebase(yeniKlasor);
+    // Firebase beklenmez: internet yokken yazma bitmez, liste yenilenmezdi.
+    unawaited(_firebaseService.saveKlasorToFirebase(yeniKlasor));
     AnalyticsService.klasorOlusturuldu(klasorSayisi: klasorJsonList.length);
 
     _klasorleriYukle().then((_) {
@@ -226,26 +253,32 @@ class _KlasorlerState extends State<Klasorler> {
       }
     }
     if (indexToRemove != -1) {
-      // Klasörün içindeki tariflerin görsellerini (yerel + bulut) de sil
       String tarifKey = 'tarifler_$klasorId';
       final tariflerJson = prefs.getStringList(tarifKey) ?? [];
-      for (final tarifStr in tariflerJson) {
-        try {
-          await _firebaseService.deleteImagesForTarif(TarifData.fromMap(json.decode(tarifStr)));
-        } catch (e) {
-          debugPrint('Klasör silinirken tarif görseli temizleme hatası: $e');
-        }
-      }
       await prefs.remove(tarifKey);
       klasorJsonList.removeAt(indexToRemove);
       await prefs.setStringList('klasorler', klasorJsonList);
 
-      // Firebase'den de sil
-      await _firebaseService.deleteKlasorFromFirebase(klasorId);
+      // Bulut silme ve görsel temizliği beklenmez: internet yokken bitmez,
+      // liste yenilenmezdi.
+      unawaited(_klasoruBuluttanSil(klasorId, tariflerJson));
 
       _klasorleriYukle().then((_) {
         _filtreleKlasorler(aramaController.text); // Silme işleminden sonra filtreyi güncelle
       });
+    }
+  }
+
+  /// Silinen klasörü Firebase'den, içindeki tariflerin görsellerini de
+  /// cihazdan ve buluttan siler.
+  Future<void> _klasoruBuluttanSil(int klasorId, List<String> tariflerJson) async {
+    unawaited(_firebaseService.deleteKlasorFromFirebase(klasorId));
+    for (final tarifStr in tariflerJson) {
+      try {
+        await _firebaseService.deleteImagesForTarif(TarifData.fromMap(json.decode(tarifStr)));
+      } catch (e) {
+        debugPrint('Klasör silinirken tarif görseli temizleme hatası: $e');
+      }
     }
   }
 
@@ -254,21 +287,19 @@ class _KlasorlerState extends State<Klasorler> {
 
     await showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('folders_rename'.tr()),
-        content: TextField(
+      builder: (context) => KilDiyalog(
+        baslik: 'folders_rename'.tr(),
+        icerik: TextField(
           controller: nameController,
           decoration: InputDecoration(
             labelText: 'folders_new_name'.tr(),
           ),
           autofocus: true,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('common_cancel'.tr()),
-          ),
-          ElevatedButton(
+        eylemler: [
+          KilDugme.birincil(
+            etiket: 'common_save'.tr(),
+            tamGenislik: true,
             onPressed: () async {
               String yeniAd = nameController.text.trim();
               if (yeniAd.isNotEmpty && yeniAd != klasor.klasor_adi) {
@@ -276,7 +307,10 @@ class _KlasorlerState extends State<Klasorler> {
                 await _klasorYenidenAdlandir(klasor, yeniAd);
               }
             },
-            child: Text('common_save'.tr()),
+          ),
+          KilDiyalogMetinDugmesi(
+            etiket: 'common_cancel'.tr(),
+            onPressed: () => Navigator.pop(context),
           ),
         ],
       ),
@@ -302,7 +336,7 @@ class _KlasorlerState extends State<Klasorler> {
 
     klasor.klasor_adi = yeniAd;
     klasor.updatedAt = DateTime.now().millisecondsSinceEpoch;
-    await _firebaseService.saveKlasorToFirebase(klasor);
+    unawaited(_firebaseService.saveKlasorToFirebase(klasor));
 
     _klasorleriYukle().then((_) {
       _filtreleKlasorler(aramaController.text);
@@ -311,10 +345,10 @@ class _KlasorlerState extends State<Klasorler> {
 
   void _yeniKlasorEkle() async {
     if (!RevenueCatService.isProUser && klasorListesi.length >= RevenueCatService.freeKlasorLimit) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('klasor_limit_reached'.tr(args: ['${RevenueCatService.freeKlasorLimit}'])),
-        ),
+      KilBildirim.goster(
+        context,
+        'klasor_limit_reached'.tr(args: ['${RevenueCatService.freeKlasorLimit}']),
+        tur: KilBildirimTuru.uyari,
       );
       Navigator.push(
         context,
@@ -427,32 +461,17 @@ class _KlasorlerState extends State<Klasorler> {
   }
 
   void _silmeOnayi(KlasorData klasor) {
-    final r = context.kil;
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('folders_delete_title'.tr()),
-        content: Text('${klasorGorunenAdi(klasor)}${'folders_delete_confirm_suffix'.tr()}'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('common_no'.tr()),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              sil(klasor.klasor_id);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: r.hata,
-              foregroundColor: r.hataUstuYazi,
-              side: BorderSide.none,
-            ),
-            child: Text('common_yes'.tr()),
-          ),
-        ],
-      ),
-    );
+    KilDiyalog.onayIste(
+      context,
+      ikon: Icons.delete_outline_rounded,
+      tehlikeli: true,
+      baslik: 'folders_delete_title'.tr(),
+      mesaj: '${klasorGorunenAdi(klasor)}${'folders_delete_confirm_suffix'.tr()}',
+      onayEtiketi: 'common_yes'.tr(),
+      vazgecEtiketi: 'common_no'.tr(),
+    ).then((onay) {
+      if (onay == true) sil(klasor.klasor_id);
+    });
   }
 
   Widget _klasorMenusu(KilRenkleri r, KlasorData klasor) {
@@ -505,29 +524,30 @@ class _KlasorlerState extends State<Klasorler> {
   }
 
   Widget _baslik() {
-    return Row(
-      children: [
-        Flexible(
-          child: Semantics(
-            header: true,
-            // Caveat (headlineLarge, 34).
-            child: Text(
-              'app_title'.tr(),
-              style: Theme.of(context).textTheme.headlineLarge,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+    // Başlık solda, rozet sağ kenarda; rozet sığmazsa (büyük yazı) başlığın
+    // altına iner, başlık kısalmaz.
+    return AnaSayfaBasligi(
+      baslik: Semantics(
+        header: true,
+        // Caveat (headlineLarge, 34); büyük yazıda en fazla 2 kat büyür,
+        // yoksa "Tarifly" kısalıyordu.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: KilSayfaBasligi.baslikSiniri,
+          child: Text(
+            'app_title'.tr(),
+            style: Theme.of(context).textTheme.headlineLarge,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
-        if (!RevenueCatService.isProUser) ...[
-          const SizedBox(width: 8),
-          ProRozeti(
-            etiket: 'home_pro_badge'.tr(),
-            anlamEtiketi: 'premium_title'.tr(),
-            onPressed: _premiumAc,
-          ),
-        ],
-      ],
+      ),
+      proRozeti: RevenueCatService.isProUser
+          ? null
+          : ProRozeti(
+              etiket: 'home_pro_badge'.tr(),
+              anlamEtiketi: 'premium_title'.tr(),
+              onPressed: _premiumAc,
+            ),
     );
   }
 
@@ -713,7 +733,10 @@ class _FavoriTariflerSayfasiState extends State<FavoriTariflerSayfasi> {
         tariflerJson[idx] = json.encode(guncelTarif.toMap());
         await prefs.setStringList(key, tariflerJson);
       }
-      await _firebaseService.updateTarifInFirebase(guncelTarif);
+      unawaited(tarifiArkadanBulutaGonder(
+        guncelTarif,
+        _firebaseService.updateTarifInFirebase,
+      ));
     } catch (e) {
       debugPrint('Favori tarif düzenleme kaydı hatası: $e');
     }
@@ -777,37 +800,12 @@ class _FavoriTariflerSayfasiState extends State<FavoriTariflerSayfasi> {
   }
 
   /// Tarif içeriğini paylaşır
-  Future<void> _tarifPaylas(BuildContext btnContext, TarifData tarif) async {
-    try {
-      String shareText = '📖 ${tarif.tarif_adi}\n\n';
-      shareText += tarif.tarif_aciklama;
-      shareText += '\n\n━━━━━━━━━━━━━━━━━━\n';
-      shareText += 'share_from_app'.tr();
-      shareText += '\n${'share_download_cta'.tr()} $magazaLinki';
-
-      // iOS için butonun konumunu al (iPad popup için)
-      final box = btnContext.findRenderObject() as RenderBox?;
-      final sharePositionOrigin =
-          box != null ? box.localToGlobal(Offset.zero) & box.size : null;
-
-      await Share.share(
-        shareText,
-        subject: tarif.tarif_adi,
-        sharePositionOrigin: sharePositionOrigin,
+  Future<void> _tarifPaylas(BuildContext dugmeContext, TarifData tarif) => tarifiPaylas(
+        context: context,
+        dugmeContext: dugmeContext,
+        tarif: tarif,
+        kaynak: 'klasorler',
       );
-      AnalyticsService.tarifPaylasildi(kaynak: 'klasorler');
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('share_error_generic'.tr()),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 2),
-          ),
-        );
-      }
-    }
-  }
 
   @override
   void dispose() {
@@ -816,32 +814,17 @@ class _FavoriTariflerSayfasiState extends State<FavoriTariflerSayfasi> {
   }
 
   void _silmeOnayi(TarifData tarif) {
-    final r = context.kil;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('recipes_delete_title'.tr()),
-        content: Text('${tarif.tarif_adi}${'recipes_delete_confirm_suffix'.tr()}'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('common_no'.tr()),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _tarifSil(tarif);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: r.hata,
-              foregroundColor: r.hataUstuYazi,
-              side: BorderSide.none,
-            ),
-            child: Text('common_yes'.tr()),
-          ),
-        ],
-      ),
-    );
+    KilDiyalog.onayIste(
+      context,
+      ikon: Icons.delete_outline_rounded,
+      tehlikeli: true,
+      baslik: 'recipes_delete_title'.tr(),
+      mesaj: '${tarif.tarif_adi}${'recipes_delete_confirm_suffix'.tr()}',
+      onayEtiketi: 'common_yes'.tr(),
+      vazgecEtiketi: 'common_no'.tr(),
+    ).then((onay) {
+      if (onay == true) _tarifSil(tarif);
+    });
   }
 
   Future<void> _tarifiAc(TarifData tarif) async {
