@@ -354,6 +354,8 @@
   "error_timeout": "İşlem zaman aşımına uğradı. Sunucu yanıt vermiyor, lütfen daha sonra tekrar deneyin.",
   "error_server_connection": "Sunucuya bağlanırken bir hata oluştu. Lütfen internet bağlantınızı kontrol edin.",
   "error_technical": "Beklenmedik bir hata oluştu. Lütfen tekrar deneyin.",
+  "cloud_save_error": "Buluta kaydedilemedi.",
+  "cloud_save_retry": "Tekrar dene",
   "link_recipe_fallback_title": "Linkten Tarif",
   "update_dialog_title": "🎉 Yeni Güncelleme Mevcut!",
   "update_dialog_body": "{{appName}} için yeni ve daha gelişmiş bir sürüm hazır! Yeni tarif özellikleri, performans iyileştirmeleri ve kesintisiz deneyim için lütfen uygulamanızı güncelleyin.",

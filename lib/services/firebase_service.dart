@@ -13,6 +13,7 @@ import 'dart:math';
 import '../tarifler_data/tarif_data.dart';
 import '../tarifler_data/klasor_data.dart';
 import '../utils/error_helper.dart';
+import 'bulut_gonderici.dart';
 import 'revenuecat_service.dart';
 import 'tarif_paylasim_service.dart';
 
@@ -36,15 +37,34 @@ class ReauthRequiredException implements Exception {
 enum ReauthYontemi { sifre, google, apple }
 
 class FirebaseService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseStorage _storage = FirebaseStorage.instance;
+  /// Testler sahte [firestore] ve [auth] verebilir.
+  FirebaseService({FirebaseFirestore? firestore, FirebaseAuth? auth})
+      : _firestore = firestore ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance;
+
+  final FirebaseFirestore _firestore;
+  final FirebaseAuth _auth;
+  late final FirebaseStorage _storage = FirebaseStorage.instance;
 
   // Kullanıcı ID'sini al
   String? get userId => _auth.currentUser?.uid;
 
   // Kullanıcının giriş yapıp yapmadığını kontrol et
   bool get isUserLoggedIn => _auth.currentUser != null;
+
+  /// Toplu birleştirme ve yedeklemede tek kaydın hatası diğerlerini
+  /// durdurmaz; veri cihazda kalır, sonraki birleştirmede yeniden denenir.
+  Future<T> _hatadaSurdur<T>(Future<T> Function() islem, T yedek) async {
+    try {
+      return await islem();
+    } on BulutKayitHatasi catch (e) {
+      debugPrint('Toplu gönderimde atlandı: $e');
+      return yedek;
+    }
+  }
+
+  // Aşağıdaki kayıt ve silme işlevleri buluta yazamazsa [BulutKayitHatasi]
+  // fırlatır. Ekranlar bunları [BulutGonderici] ile çağırır.
 
   // Klasörleri Firebase'e kaydet
   Future<void> saveKlasorToFirebase(KlasorData klasor) async {
@@ -64,7 +84,7 @@ class FirebaseService {
         'updatedAt': klasor.updatedAt,
       }, SetOptions(merge: true));
     } catch (e) {
-      debugPrint('Klasör kaydetme hatası: $e');
+      throw BulutKayitHatasi(e);
     }
   }
 
@@ -127,7 +147,7 @@ class FirebaseService {
         await doc.reference.delete();
       }
     } catch (e) {
-      debugPrint('Klasör silme hatası: $e');
+      throw BulutKayitHatasi(e);
     }
   }
 
@@ -158,8 +178,7 @@ class FirebaseService {
 
       return guncelResimler; // Upload sonrası URL'leri döndür
     } catch (e) {
-      debugPrint('Tarif kaydetme hatası: $e');
-      return tarif.tarif_resimler;
+      throw BulutKayitHatasi(e);
     }
   }
 
@@ -200,7 +219,7 @@ class FirebaseService {
           .doc('${klasorId}_$tarifId')
           .delete();
     } catch (e) {
-      debugPrint('Tarif silme hatası: $e');
+      throw BulutKayitHatasi(e);
     }
   }
 
@@ -247,9 +266,12 @@ class FirebaseService {
         'updatedAt': tarif.updatedAt,
       });
       return guncelResimler;
+    } on FirebaseException catch (e) {
+      // İlk kaydı buluta hiç ulaşmamış tarif: baştan kaydet.
+      if (e.code == 'not-found') return saveTarifToFirebase(tarif);
+      throw BulutKayitHatasi(e);
     } catch (e) {
-      debugPrint('Tarif güncelleme hatası: $e');
-      return tarif.tarif_resimler;
+      throw BulutKayitHatasi(e);
     }
   }
 
@@ -324,13 +346,13 @@ class FirebaseService {
       for (var k in localKlasorler) {
         if (!mergedKlasorlerMap.containsKey(k.klasor_id)) {
           mergedKlasorlerMap[k.klasor_id] = k;
-          await saveKlasorToFirebase(k);
+          await _hatadaSurdur(() => saveKlasorToFirebase(k), null);
         } else {
           // İkisi de varsa updatedAt'e bak
           final cloudK = mergedKlasorlerMap[k.klasor_id]!;
           if (k.updatedAt > cloudK.updatedAt) {
             mergedKlasorlerMap[k.klasor_id] = k; // Yerel daha yeni
-            await saveKlasorToFirebase(k);
+            await _hatadaSurdur(() => saveKlasorToFirebase(k), null);
           }
         }
       }
@@ -358,14 +380,20 @@ class FirebaseService {
         for (var tarif in localTarifler) {
           if (!tarifMap.containsKey(tarif.tarif_id)) {
             // Sadece yerelde var
-            tarif.tarif_resimler = await saveTarifToFirebase(tarif);
+            tarif.tarif_resimler = await _hatadaSurdur(
+              () => saveTarifToFirebase(tarif),
+              tarif.tarif_resimler,
+            );
             tarifMap[tarif.tarif_id] = tarif;
           } else {
             // Her ikisinde de var
             final cloudT = tarifMap[tarif.tarif_id]!;
             if (tarif.updatedAt > cloudT.updatedAt) {
               // Yerel tarif daha yeni, cloud'u güncelle
-              await updateTarifInFirebase(tarif);
+              await _hatadaSurdur(
+                () => updateTarifInFirebase(tarif),
+                tarif.tarif_resimler,
+              );
               tarifMap[tarif.tarif_id] = tarif;
             }
           }
@@ -377,7 +405,10 @@ class FirebaseService {
           List<String> cloudPaths = await _checkAndUploadLocalImages(originalPaths);
           if (!_listEquals(originalPaths, cloudPaths)) {
             tarif.tarif_resimler = cloudPaths;
-            await updateTarifInFirebase(tarif);
+            await _hatadaSurdur(
+                () => updateTarifInFirebase(tarif),
+                tarif.tarif_resimler,
+              );
           }
         }
 
@@ -415,13 +446,16 @@ class FirebaseService {
     try {
       // Klasörleri kaydet
       for (var klasor in klasorler) {
-        await saveKlasorToFirebase(klasor);
+        await _hatadaSurdur(() => saveKlasorToFirebase(klasor), null);
       }
 
       // Tarifleri kaydet
       for (var entry in tarifler.entries) {
         for (var tarif in entry.value) {
-          await saveTarifToFirebase(tarif);
+          await _hatadaSurdur(
+            () => saveTarifToFirebase(tarif),
+            tarif.tarif_resimler,
+          );
         }
       }
     } catch (e) {
@@ -639,6 +673,7 @@ class FirebaseService {
   /// kimliğini ve cihazdaki klasör/tarif verilerini temizler (tema gibi
   /// ayarlar korunur).
   Future<void> _oturumKalintilariniTemizle() async {
+    BulutGonderici.ornek.temizle();
     try {
       await GoogleSignIn.instance.signOut();
     } catch (e) {

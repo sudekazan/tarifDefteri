@@ -354,6 +354,8 @@
   "error_timeout": "The request timed out. The server isn't responding, please try again later.",
   "error_server_connection": "Could not connect to the server. Please check your internet connection.",
   "error_technical": "Something went wrong. Please try again.",
+  "cloud_save_error": "Couldn't save to the cloud.",
+  "cloud_save_retry": "Try again",
   "link_recipe_fallback_title": "Recipe from Link",
   "update_dialog_title": "🎉 New Update Available!",
   "update_dialog_body": "A new version of {{appName}} is available! Update now to enjoy the latest features and performance improvements.",

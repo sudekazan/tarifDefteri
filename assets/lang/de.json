@@ -354,6 +354,8 @@
   "error_timeout": "Zeitüberschreitung. Der Server antwortet nicht, bitte versuchen Sie es später erneut.",
   "error_server_connection": "Verbindung zum Server fehlgeschlagen. Bitte prüfen Sie Ihre Internetverbindung.",
   "error_technical": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
+  "cloud_save_error": "Speichern in der Cloud fehlgeschlagen.",
+  "cloud_save_retry": "Erneut versuchen",
   "link_recipe_fallback_title": "Rezept aus Link",
   "update_dialog_title": "🎉 Neues Update verfügbar!",
   "update_dialog_body": "Eine neue Version von {{appName}} ist verfügbar! Aktualisieren Sie jetzt für die neuesten Funktionen und Leistungsverbesserungen.",

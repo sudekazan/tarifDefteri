@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tarif_defteri/services/bulut_gonderici.dart';
 import 'package:tarif_defteri/tarifler_data/tarif_data.dart';
 import 'package:tarif_defteri/utils/tarif_kayit.dart';
 
@@ -107,6 +108,22 @@ void main() {
 
       expect((await _kayitlilar(7)).single.tarif_adi, 'Menemen');
     });
+  });
+
+  test('internet yokken taşınan tarif yeni klasöründe durur', () async {
+    final tarif = _tarif(klasor: 7);
+    await yeniTarifiCihazaYaz(tarif);
+
+    await tarifiTasi(
+      tarif,
+      8,
+      kaydet: (_) => Completer<List<String>>().future,
+      sil: (_, _) => Completer<void>().future,
+      gonderici: BulutGonderici(),
+    );
+
+    expect(await _kayitlilar(7), isEmpty);
+    expect((await _kayitlilar(8)).single.tarif_adi, 'Menemen');
   });
 
   test('tarifiCihazdanSil yalnızca o tarifi siler', () async {

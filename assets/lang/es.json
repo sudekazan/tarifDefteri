@@ -354,6 +354,8 @@
   "error_timeout": "Se agotó el tiempo de espera. El servidor no responde, inténtalo más tarde.",
   "error_server_connection": "No se pudo conectar con el servidor. Comprueba tu conexión a internet.",
   "error_technical": "Algo salió mal. Inténtalo de nuevo.",
+  "cloud_save_error": "No se pudo guardar en la nube.",
+  "cloud_save_retry": "Reintentar",
   "link_recipe_fallback_title": "Receta desde enlace",
   "update_dialog_title": "🎉 ¡Nueva actualización disponible!",
   "update_dialog_body": "¡Hay una nueva versión de {{appName}} disponible! Actualiza ahora para disfrutar de las últimas funciones y mejoras de rendimiento.",

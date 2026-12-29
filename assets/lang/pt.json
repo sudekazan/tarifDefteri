@@ -354,6 +354,8 @@
   "error_timeout": "A solicitação expirou. O servidor não está respondendo, tente novamente mais tarde.",
   "error_server_connection": "Não foi possível conectar ao servidor. Verifique sua conexão com a internet.",
   "error_technical": "Algo deu errado. Tente novamente.",
+  "cloud_save_error": "Não foi possível salvar na nuvem.",
+  "cloud_save_retry": "Tentar novamente",
   "link_recipe_fallback_title": "Receita do link",
   "update_dialog_title": "🎉 Nova atualização disponível!",
   "update_dialog_body": "Uma nova versão do {{appName}} está disponível! Atualize agora para aproveitar os recursos mais recentes e melhorias de desempenho.",

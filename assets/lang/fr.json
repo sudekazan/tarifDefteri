@@ -354,6 +354,8 @@
   "error_timeout": "Délai dépassé. Le serveur ne répond pas, veuillez réessayer plus tard.",
   "error_server_connection": "Impossible de se connecter au serveur. Vérifiez votre connexion internet.",
   "error_technical": "Une erreur inattendue s'est produite. Veuillez réessayer.",
+  "cloud_save_error": "Échec de l'enregistrement dans le cloud.",
+  "cloud_save_retry": "Réessayer",
   "link_recipe_fallback_title": "Recette depuis un lien",
   "update_dialog_title": "🎉 Nouvelle mise à jour disponible !",
   "update_dialog_body": "Une nouvelle version de {{appName}} est disponible ! Mettez à jour pour profiter des dernières fonctionnalités et améliorations de performance.",

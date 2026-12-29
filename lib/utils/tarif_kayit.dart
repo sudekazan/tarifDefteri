@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/bulut_gonderici.dart';
 import '../services/revenuecat_service.dart';
 import '../tarifler_data/tarif_data.dart';
 
@@ -53,12 +54,15 @@ Future<void> tarifiCihazdanSil(int klasorId, int tarifId) async {
 /// adresi) döndürür; yollar değiştiyse cihazdaki kayıt da güncellenir.
 ///
 /// Kullanıcı bu arada fotoğrafları yeniden düzenlediyse cihazdaki kayda
-/// dokunulmaz.
+/// dokunulmaz. Bulut reddederse tarif cihazda kalır, [BulutGonderici]
+/// kullanıcıyı uyarır.
 Future<void> tarifiArkadanBulutaGonder(
   TarifData tarif,
-  Future<List<String>> Function(TarifData tarif) gonder,
-) async {
-  try {
+  Future<List<String>> Function(TarifData tarif) gonder, {
+  BulutGonderici? gonderici,
+}) {
+  return (gonderici ?? BulutGonderici.ornek).gonder(
+      tarifIsi(tarif.klasor_id, tarif.tarif_id), () async {
     final onceki = List<String>.from(tarif.tarif_resimler);
     final bulut = await gonder(tarif);
     if (listEquals(onceki, bulut)) return;
@@ -76,9 +80,31 @@ Future<void> tarifiArkadanBulutaGonder(
     map['tarif_resimler'] = bulut;
     liste[idx] = json.encode(map);
     await prefs.setStringList(key, liste);
-  } catch (e) {
-    debugPrint('Tarif buluta gönderilemedi (cihazda duruyor): $e');
-  }
+  });
+}
+
+/// Tarifi başka klasöre taşır: önce cihazda taşır, sonra buluta yazar.
+/// Bulut beklenmez; internet yokken yazma bitmez, beklenirse tarif cihazdaki
+/// iki klasörde de olmazdı.
+Future<void> tarifiTasi(
+  TarifData tarif,
+  int yeniKlasorId, {
+  required Future<List<String>> Function(TarifData tarif) kaydet,
+  required Future<void> Function(int klasorId, int tarifId) sil,
+  BulutGonderici? gonderici,
+}) async {
+  final eskiKlasorId = tarif.klasor_id;
+  if (eskiKlasorId == yeniKlasorId) return;
+  tarif.klasor_id = yeniKlasorId;
+  tarif.updatedAt = DateTime.now().millisecondsSinceEpoch;
+  await yeniTarifiCihazaYaz(tarif);
+  await tarifiCihazdanSil(eskiKlasorId, tarif.tarif_id);
+
+  unawaited(tarifiArkadanBulutaGonder(tarif, kaydet, gonderici: gonderici));
+  unawaited((gonderici ?? BulutGonderici.ornek).gonder(
+    tarifIsi(eskiKlasorId, tarif.tarif_id),
+    () => sil(eskiKlasorId, tarif.tarif_id),
+  ));
 }
 
 /// Ücretsiz kullanıcıda klasör dolu mu (klasör başına tarif sınırı)?
