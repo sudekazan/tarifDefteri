@@ -25,6 +25,8 @@ class KlasorData {
 
   IconData get icon {
     final kod = iconCode == eskiVarsayilanIkon ? varsayilanIkon : iconCode;
+    // Kod kayıtlı veriden gelir, sabit olamaz; derleme --no-tree-shake-icons ile yapılır.
+    // ignore: non_const_argument_for_const_parameter
     return IconData(kod, fontFamily: 'MaterialIcons');
   }
 
