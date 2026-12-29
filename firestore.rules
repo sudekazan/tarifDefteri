@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /paylasilanTarifler/{kod} {
+      function gecerli(d) {
+        return d.sahipUid == request.auth.uid
+          && d.ad is string && d.ad.size() <= 200
+          && d.aciklama is string && d.aciklama.size() <= 50000
+          && d.bolumler is list && d.bolumler.size() <= 40
+          && d.resimler is list && d.resimler.size() <= 5;
+      }
+
+      // Herkes tek belgeyi okuyabilir (link sahibi).
+      allow get: if true;
+      // Liste yalnızca kendi paylaşımların (aynı tarifin linkini yeniden kullanmak için).
+      allow list: if request.auth != null && resource.data.sahipUid == request.auth.uid;
+      allow create: if request.auth != null
+        && kod.matches('^[A-Za-z0-9]{8}$')
+        && gecerli(request.resource.data);
+      allow update: if request.auth != null
+        && resource.data.sahipUid == request.auth.uid
+        && gecerli(request.resource.data);
+      allow delete: if request.auth != null && resource.data.sahipUid == request.auth.uid;
+    }
+
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}
