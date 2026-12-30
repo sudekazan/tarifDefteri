@@ -10,7 +10,7 @@ import 'package:tarif_defteri/tarifler_data/klasor_data.dart';
 import 'package:tarif_defteri/tarifler_data/tarif_data.dart';
 
 String _foto(String ad) =>
-    File('tarif_defteri_web_sitesi/images/$ad').absolute.path;
+    File('backend/public/images/$ad').absolute.path;
 
 final _corba = _foto('corba.jpeg');
 final _pide = _foto('kıymalı_pide.jpeg');

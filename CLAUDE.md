@@ -18,13 +18,13 @@ Kişisel tarif defteri: klasörler, zengin metinli tarif oluşturma, yemek yapma
 ```bash
 flutter analyze
 flutter test
-./build_release.sh   # Android App Bundle (--no-tree-shake-icons)
+./tool/build_release.sh   # Android App Bundle (--no-tree-shake-icons)
 cd backend && npm start
 ```
 
 # Kurallar
 - Yeni bir metin anahtarı eklerken `assets/lang/` altındaki altı dosyanın hepsine ekle; Türkçe metni çevrilmeden bırakma.
-- Girişte yerel tarifler Firebase verisiyle birleştirilir, asla ezilmez (COZUM_DOKUMANI.md). Elle test senaryoları: NASIL_TEST_EDILIR.md.
+- Girişte yerel tarifler Firebase verisiyle birleştirilir, asla ezilmez (`docs/COZUM_DOKUMANI.md`). Elle test senaryoları: `docs/NASIL_TEST_EDILIR.md`.
 - Kökteki `AuthKey_*.p8` App Store Connect API anahtarı; gitignore'da. Dokunma, içeriğini okuma.
 - Commit mesajları Türkçe, kısa ve anlaşılır olsun. Başına `fix:`, `feat:`, `düzeltme:` gibi ön ek konmaz. Örnek: `Küçük yazıları 11 pt'ye çıkar`
 

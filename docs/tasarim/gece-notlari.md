@@ -47,7 +47,7 @@ Testlerde fontlar ve emoji olmadığı ya da eklentiler taklit edildiği için a
   - Pro olunca alt banner'ın kalkması.
 - **Giriş:**
   - Google ve Apple ile giriş, şifre sıfırlama.
-  - Girişten sonra yerel tariflerin birleşmesi, ezilmemesi (`NASIL_TEST_EDILIR.md`).
+  - Girişten sonra yerel tariflerin birleşmesi, ezilmemesi (`docs/NASIL_TEST_EDILIR.md`).
   - Profil'de giriş yöntemi hapı ("Google ile giriş yapıldı").
 - **Emojiler:** Şef emojisi, güncelleme başlığındaki 🎉 🚀 ve dil seçimindeki bayraklar testte kutu çıkıyordu.
 - **Kabuk:**

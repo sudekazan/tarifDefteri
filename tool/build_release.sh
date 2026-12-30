@@ -3,10 +3,12 @@
 # Tarif Defteri - Release Build Script
 # Bu script icon tree shaking sorununu çözer
 
+cd "$(dirname "$0")/.." || exit 1
+
 echo "🚀 Tarif Defteri Build Başlatılıyor..."
 echo ""
 
-# Temiz derleme yalnızca istenirse: ./build_release.sh --clean
+# Temiz derleme yalnızca istenirse: ./tool/build_release.sh --clean
 # (Her seferinde clean yapmak önbelleği siler, derlemeyi uzatır.)
 if [ "$1" == "--clean" ]; then
     echo "🧹 Build temizleniyor..."
