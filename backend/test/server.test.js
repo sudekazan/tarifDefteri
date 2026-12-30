@@ -92,6 +92,19 @@ describe('sunucu', () => {
     }
 });
 
+describe('AdMob ödül bildirimi', () => {
+    let sunucu;
+    before(async () => { sunucu = await sunucuBaslat(); });
+    after(() => sunucu?.kapat());
+
+    test('imzasız istek reddedilir', async () => {
+        for (const sorgu of ['', '?ad_unit=3790306779&custom_data=' + 'a'.repeat(32)]) {
+            const yanit = await fetch(`${sunucu.adres}/api/admob-odul${sorgu}`);
+            assert.equal(yanit.status, 403);
+        }
+    });
+});
+
 describe('IP sınırı', () => {
     let sunucu;
     before(async () => { sunucu = await sunucuBaslat(); });

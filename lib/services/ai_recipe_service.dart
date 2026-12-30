@@ -230,12 +230,16 @@ class AiRecipeService {
   }
 
   /// Kullanıcı ödüllü reklamı tam izlediğinde çağrılır; o haftaya [mod]
-  /// için +1 ekstra hak ister.
-  Future<BonusHakSonucu> grantBonusUse({required String mod}) async {
+  /// için +1 ekstra hak ister. [odulKodu], reklama verilen kodla aynı olmalı.
+  Future<BonusHakSonucu> grantBonusUse({
+    required String mod,
+    required String odulKodu,
+  }) async {
     try {
       final response = await _post('grant-bonus-ai-use', {
         'mode': mod,
-      }, const Duration(seconds: 15));
+        'odulKodu': odulKodu,
+      }, const Duration(seconds: 20));
       return bonusYanitiniCoz(response.statusCode, response.body);
     } catch (e) {
       debugPrint('grantBonusUse error: $e');
