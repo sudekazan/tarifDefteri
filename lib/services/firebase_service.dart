@@ -46,6 +46,9 @@ class FirebaseService {
   final FirebaseAuth _auth;
   late final FirebaseStorage _storage = FirebaseStorage.instance;
 
+  /// Bir partide en fazla kaç yazma gider (Firestore sınırı 500).
+  static const int _partiSiniri = 400;
+
   // Kullanıcı ID'sini al
   String? get userId => _auth.currentUser?.uid;
 
@@ -122,29 +125,29 @@ class FirebaseService {
     }
   }
 
-  // Klasörü Firebase'den sil
+  // Klasörü ve içindeki tarifleri Firebase'den sil.
+  //
+  // Klasör belgesi en son silinir: yarıda kesilirse klasör yerinde kalır ve
+  // silme tekrar denenebilir, sahipsiz tarif oluşmaz. Tarifler tek partiye
+  // sığıyorsa hepsi birlikte silinir.
   Future<void> deleteKlasorFromFirebase(int klasorId) async {
     if (!isUserLoggedIn) return;
 
     try {
-      // Klasörü sil
-      await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('klasorler')
-          .doc(klasorId.toString())
-          .delete();
-
-      // Klasöre ait tarifleri de sil
-      final tarifler = await _firestore
-          .collection('users')
-          .doc(userId)
+      final kullanici = _firestore.collection('users').doc(userId);
+      final tarifler = await kullanici
           .collection('tarifler')
           .where('klasor_id', isEqualTo: klasorId)
           .get();
+      final silinecekler = <DocumentReference>[
+        for (final doc in tarifler.docs) doc.reference,
+        kullanici.collection('klasorler').doc('$klasorId'),
+      ];
 
-      for (var doc in tarifler.docs) {
-        await doc.reference.delete();
+      for (var i = 0; i < silinecekler.length; i += _partiSiniri) {
+        final parti = _firestore.batch();
+        silinecekler.skip(i).take(_partiSiniri).forEach(parti.delete);
+        await parti.commit();
       }
     } catch (e) {
       throw BulutKayitHatasi(e);
@@ -611,7 +614,7 @@ class FirebaseService {
     var bekleyen = 0;
     Future<void> yaz(DocumentReference ref, Map<String, dynamic> veri) async {
       batch.set(ref, veri, SetOptions(merge: true));
-      if (++bekleyen >= 400) {
+      if (++bekleyen >= _partiSiniri) {
         await batch.commit();
         batch = _firestore.batch();
         bekleyen = 0;

@@ -51,6 +51,49 @@ void main() {
     });
   });
 
+  group('klasör silme', () {
+    const klasorYolu = 'users/ayse/klasorler/7';
+
+    void klasoruDoldur(int tarifSayisi) {
+      db.belgeler[klasorYolu] = {'klasor_id': 7};
+      for (var i = 0; i < tarifSayisi; i++) {
+        db.belgeler['users/ayse/tarifler/7_$i'] = {'klasor_id': 7};
+      }
+      db.belgeler['users/ayse/klasorler/8'] = {'klasor_id': 8};
+      db.belgeler['users/ayse/tarifler/8_1'] = {'klasor_id': 8};
+    }
+
+    test('klasör ve içindeki tarifler silinir, diğer klasör kalır', () async {
+      klasoruDoldur(20);
+      await servis.deleteKlasorFromFirebase(7);
+      expect(db.belgeler.keys,
+          ['users/ayse/klasorler/8', 'users/ayse/tarifler/8_1']);
+    });
+
+    test('küçük klasör tek seferde silinir, yarım kalamaz', () async {
+      klasoruDoldur(20);
+      db.kalanYazma = 1;
+      await servis.deleteKlasorFromFirebase(7);
+      expect(db.belgeler.length, 2);
+    });
+
+    test('ortada kesilen silmede klasör kalır, tekrar denenince tamamlanır',
+        () async {
+      klasoruDoldur(1200);
+      db.kalanYazma = 1;
+      await expectLater(
+        servis.deleteKlasorFromFirebase(7),
+        throwsA(isA<BulutKayitHatasi>()),
+      );
+      expect(db.belgeler, contains(klasorYolu));
+      expect(db.belgeler.length, lessThan(1203));
+
+      db.kalanYazma = null;
+      await servis.deleteKlasorFromFirebase(7);
+      expect(db.belgeler.length, 2);
+    });
+  });
+
   test('bulutta olmayan tarif güncellenince baştan kaydedilir', () async {
     await servis.updateTarifInFirebase(_tarif());
 
