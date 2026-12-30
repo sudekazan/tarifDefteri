@@ -64,6 +64,13 @@ describe('sunucu', () => {
         assert.equal((await yanit.json()).status, 'ok');
     });
 
+    test('gizlilik ve kullanım koşulları sayfaları sunulur', async () => {
+        for (const sayfa of ['privacy.html', 'terms.html']) {
+            const yanit = await fetch(`${sunucu.adres}/${sayfa}`);
+            assert.equal(yanit.status, 200, sayfa);
+        }
+    });
+
     test('site ve app-ads.txt sunulur', async () => {
         for (const yol of ['/', '/app-ads.txt']) {
             assert.equal((await fetch(sunucu.adres + yol)).status, 200, yol);

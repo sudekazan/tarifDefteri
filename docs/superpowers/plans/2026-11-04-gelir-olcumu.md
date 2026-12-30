@@ -8,7 +8,7 @@
 
 **Teknoloji:** Flutter, firebase_analytics 11, purchases_flutter 10.18, google_mobile_ads 8 (UMP içinde), easy_localization.
 
-**Kaynak:** [GELIR_ANALIZI.md](../../../GELIR_ANALIZI.md) (bölüm 3, 4, 5)
+**Kaynak:** [GELIR_ANALIZI.md](../../GELIR_ANALIZI.md) (bölüm 3, 4, 5)
 
 ## Genel kurallar
 
