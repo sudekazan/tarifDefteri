@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
@@ -314,9 +315,21 @@ class AdService {
     );
   }
 
+  /// Bir reklam izlemesine ait tek kullanımlık kod. AdMob bunu sunucumuza
+  /// imzalı olarak iletir; sunucu aynı kodla ikinci kez hak vermez. Rastgele
+  /// olduğu için kullanıcıyı tanıtmaz.
+  static String yeniOdulKodu([Random? rastgele]) {
+    final r = rastgele ?? Random.secure();
+    return List.generate(
+      16,
+      (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+  }
+
   /// Show Rewarded Ad. [yer], reklamın istendiği ekrandır ("ne_pisirsem" veya
-  /// "klasor_ici"); sonuç `odullu_reklam` olayıyla kaydedilir.
-  static void showRewardedAd({required String yer, VoidCallback? onAdClosed, Function(RewardItem)? onUserEarnedReward}) {
+  /// "klasor_ici"); sonuç `odullu_reklam` olayıyla kaydedilir. [odulKodu]
+  /// reklamla birlikte AdMob'a verilir (bkz. [yeniOdulKodu]).
+  static Future<void> showRewardedAd({required String yer, required String odulKodu, VoidCallback? onAdClosed, Function(RewardItem)? onUserEarnedReward}) async {
     if (RevenueCatService.isProUser) {
       onUserEarnedReward?.call(RewardItem(1, 'premium_skip'));
       onAdClosed?.call();
@@ -334,7 +347,16 @@ class AdService {
 
     debugPrint('Attempting to show RewardedAd...');
     bool odulKazanildi = false;
-    _rewardedAd!.fullScreenContentCallback = FullScreenContentCallback(
+    final reklam = _rewardedAd!;
+    _rewardedAd = null; // Aynı reklam ikinci kez gösterilmesin.
+    try {
+      await reklam.setServerSideOptions(
+        ServerSideVerificationOptions(customData: odulKodu),
+      );
+    } catch (e) {
+      debugPrint('Ödül kodu reklama eklenemedi: $e');
+    }
+    reklam.fullScreenContentCallback = FullScreenContentCallback(
       onAdShowedFullScreenContent: (ad) {
         _isShowingAd = true;
         debugPrint('RewardedAd showed full screen content.');
@@ -344,7 +366,6 @@ class AdService {
         AnalyticsService.odulluReklam(sonuc: odulKazanildi ? 'izlendi' : 'yarida_kapatildi', yer: yer);
         _isShowingAd = false;
         ad.dispose();
-        _rewardedAd = null;
         loadRewardedAd();
         onAdClosed?.call();
       },
@@ -352,7 +373,6 @@ class AdService {
         debugPrint('RewardedAd failed to show: $error');
         _isShowingAd = false;
         ad.dispose();
-        _rewardedAd = null;
         loadRewardedAd();
         // Even if it fails to show, we proceed so user isn't stuck
         AnalyticsService.odulluReklam(sonuc: 'yuklenemedi', yer: yer);
@@ -361,7 +381,7 @@ class AdService {
       },
     );
 
-    _rewardedAd!.show(onUserEarnedReward: (AdWithoutView ad, RewardItem rewardItem) {
+    reklam.show(onUserEarnedReward: (AdWithoutView ad, RewardItem rewardItem) {
       debugPrint('User earned reward: ${rewardItem.amount} ${rewardItem.type}');
       odulKazanildi = true;
       onUserEarnedReward?.call(rewardItem);

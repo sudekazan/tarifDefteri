@@ -28,4 +28,10 @@ void main() {
   test('kullanıcı ana ekrandan ayrıldıysa pencere içinde de gösterilmez', () {
     expect(gosterilir(const Duration(seconds: 1), anaEkranda: false), isFalse);
   });
+
+  test('ödül kodu sunucunun beklediği biçimde ve her seferinde farklı', () {
+    final kodlar = {for (var i = 0; i < 50; i++) AdService.yeniOdulKodu()};
+    expect(kodlar, hasLength(50));
+    expect(kodlar, everyElement(matches(RegExp(r'^[a-f0-9]{32}$'))));
+  });
 }

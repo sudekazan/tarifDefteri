@@ -5,6 +5,7 @@ const path = require('path');
 const OpenAI = require('openai');
 const admin = require('firebase-admin');
 const rateLimit = require('express-rate-limit');
+const odul = require('./odul');
 
 // Kimlik doğrulamadan önce: geçersiz token ile yapılan yığın isteklere karşı
 // gevşek bir IP sınırı. Mobil operatörlerde çok sayıda kullanıcı aynı IP'yi
@@ -25,6 +26,15 @@ const userLimiter = rateLimit({
     max: 15,
     keyGenerator: (req) => req.user.uid,
     message: { success: false, rateLimited: true, message: 'Rate limit exceeded. Please try again later.' },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
+// AdMob'un ödül bildirimleri az sayıda Google adresinden gelir; IP sınırı
+// kullanıcılarınkinden geniş.
+const admobLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 300,
     standardHeaders: true,
     legacyHeaders: false,
 });
@@ -80,6 +90,10 @@ const PRO_DAILY_AI_LIMIT = 20;
 // Ücretsiz kullanıcının ödüllü reklam izleyerek haftada kazanabileceği
 // azami ekstra hak sayısı (iki özellik toplamı).
 const MAX_BONUS_USES_PER_WEEK = 3;
+// true iken ek hak yalnızca AdMob'un doğruladığı reklam için verilir. Ödül
+// kodu göndermeyen eski sürümler de hak alamaz; açmadan önce
+// docs/odul-dogrulama.md'ye bak.
+const ODUL_DOGRULAMA_ZORUNLU = process.env.ODUL_DOGRULAMA_ZORUNLU === 'true';
 // İstek metninin (yemek adı, link ya da malzeme listesi) en fazla uzunluğu.
 const MAX_PROMPT_LENGTH = 1000;
 // Premium öneri kartlarından seçilen tarifin tamamı bu süre içinde üretilebilir.
@@ -237,34 +251,20 @@ async function modeWithFewerRemaining(firebaseUid) {
  * Kullanıcı ödüllü reklam izlediğinde o haftaya, hakkı biten özellik için
  * +1 ekstra hak tanır. Haftada toplam en fazla MAX_BONUS_USES_PER_WEEK kez.
  */
-async function grantBonusUse(firebaseUid, mode) {
-    const slot = usageSlot(firebaseUid, false, mode);
-
+async function grantBonusUse(firebaseUid, mode, kod) {
+    const db = admin.firestore();
     try {
-        return await admin.firestore().runTransaction(async (tx) => {
-            const snap = await tx.get(slot.docRef);
-            const data = snap.exists ? snap.data() : {};
-            const currentCount = data[slot.countField] || 0;
-            const bonusUses = data[slot.bonusField] || 0;
-            const bonusTotal = data.bonusTotal || 0;
-
-            if (bonusTotal >= MAX_BONUS_USES_PER_WEEK) {
-                return { granted: false, remaining: 0 };
-            }
-
-            const newBonusUses = bonusUses + 1;
-            tx.set(slot.docRef, {
-                [slot.bonusField]: newBonusUses,
-                bonusTotal: bonusTotal + 1,
-                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-            }, { merge: true });
-
-            const effectiveLimit = FREE_WEEKLY_AI_LIMIT + newBonusUses;
-            return { granted: true, remaining: Math.max(0, effectiveLimit - currentCount) };
+        if (ODUL_DOGRULAMA_ZORUNLU && kod) await odul.oduluBekle(db, kod);
+        return await odul.bonusVer({
+            db,
+            slot: usageSlot(firebaseUid, false, mode),
+            kod,
+            zorunlu: ODUL_DOGRULAMA_ZORUNLU,
+            haftalikSinir: MAX_BONUS_USES_PER_WEEK,
         });
     } catch (error) {
         console.error('Bonus hak tanımlama hatası (Firestore):', error.message);
-        return { granted: false, remaining: 0 };
+        return { durum: 'hata' };
     }
 }
 
@@ -300,7 +300,7 @@ const authenticate = async (req, res, next) => {
 
 // Request logging
 app.use((req, res, next) => {
-    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
     next();
 });
 
@@ -336,15 +336,47 @@ app.post('/api/grant-bonus-ai-use', ipLimiter, authenticate, userLimiter, async 
         ? normalizeMode(req.body.mode)
         : await modeWithFewerRemaining(firebaseUid);
 
-    const result = await grantBonusUse(firebaseUid, mode);
-    if (!result.granted) {
-        return res.status(429).json({
-            success: false,
-            message: 'Weekly bonus ad limit reached.',
-        });
+    // Eski uygulama sürümü ödül kodu da göndermez.
+    const kod = req.body?.odulKodu;
+    if (kod !== undefined && !odul.odulKoduGecerli(kod)) {
+        return res.status(400).json({ success: false, message: 'Invalid reward code.' });
     }
 
-    return res.json({ success: true, remaining: result.remaining });
+    const result = await grantBonusUse(firebaseUid, mode, kod);
+    switch (result.durum) {
+        case 'verildi':
+            return res.json({ success: true, remaining: result.remaining });
+        case 'sinir':
+            return res.status(429).json({ success: false, message: 'Weekly bonus ad limit reached.' });
+        case 'tekrar':
+            return res.status(409).json({ success: false, message: 'Reward already used.' });
+        case 'kanitsiz':
+            return res.status(403).json({ success: false, message: 'Reward not verified.' });
+        default:
+            return res.status(503).json({ success: false, message: 'Temporarily unavailable.' });
+    }
+});
+
+const admobAnahtariBul = odul.anahtarDeposu();
+
+// AdMob'un "reklam izlendi" bildirimi (SSV). Adres AdMob panelinde girilir.
+app.get('/api/admob-odul', admobLimiter, async (req, res) => {
+    const soru = req.originalUrl.indexOf('?');
+    const sorgu = soru === -1 ? '' : req.originalUrl.slice(soru + 1);
+    try {
+        const istek = await odul.imzaliIstegiCoz(sorgu, admobAnahtariBul);
+        if (!istek) return res.sendStatus(403);
+
+        // İmza geçerli ama bizim ödülümüz değil (ör. paneldeki deneme isteği
+        // ya da ödül kodu göndermeyen eski sürüm): kabul edilir, hak yazılmaz.
+        if (odul.REKLAM_BIRIMLERI.has(istek.ad_unit) && odul.odulKoduGecerli(istek.custom_data)) {
+            await odul.oduluKaydet(admin.firestore(), istek.custom_data, istek.transaction_id);
+        }
+        return res.sendStatus(200);
+    } catch (error) {
+        console.error('AdMob ödül bildirimi işlenemedi:', error.message);
+        return res.sendStatus(503); // AdMob yeniden dener.
+    }
 });
 
 /** Yapay zekâ yanıtındaki JSON'u ayrıştırır (kod çitlerini temizleyerek). */

@@ -70,6 +70,7 @@ beforeEach(async () => {
     await setDoc(doc(db, `aiUsage/${AYSE}_2026-12-29`), { count: 1 });
     await setDoc(doc(db, `aiUsageWeekly/${AYSE}_2026-12-28`), { count: 1 });
     await setDoc(doc(db, 'aiSuggestions/oneri1'), { uid: AYSE });
+    await setDoc(doc(db, 'adRewards/odul1'), { dogrulandi: true });
   });
 });
 
@@ -162,6 +163,7 @@ describe('yalnızca sunucunun koleksiyonları', () => {
     `aiUsage/${AYSE}_2026-12-29`,
     `aiUsageWeekly/${AYSE}_2026-12-28`,
     'aiSuggestions/oneri1',
+    'adRewards/odul1',
   ]) {
     const koleksiyon = yol.split('/')[0];
 

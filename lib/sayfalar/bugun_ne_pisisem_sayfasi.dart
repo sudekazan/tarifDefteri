@@ -464,14 +464,19 @@ class _BugunNePisisemSayfasiState extends State<BugunNePisisemSayfasi> {
   /// denenir.
   void _watchAdForBonusUse() {
     bool rewardEarned = false;
+    final odulKodu = AdService.yeniOdulKodu();
     AdService.showRewardedAd(
       yer: 'ne_pisirsem',
+      odulKodu: odulKodu,
       onUserEarnedReward: (reward) {
         rewardEarned = true;
       },
       onAdClosed: () async {
         if (!rewardEarned) return; // Reklam tam izlenmeden kapatıldı
-        final sonuc = await _aiRecipeService.grantBonusUse(mod: AiModu.malzeme);
+        final sonuc = await _aiRecipeService.grantBonusUse(
+          mod: AiModu.malzeme,
+          odulKodu: odulKodu,
+        );
         if (sonuc.durum == BonusDurumu.sinirDoldu) {
           // Haftanın ek hakları bitmiş (ör. başka cihazda): tekrar denemek
           // aynı pencereyi açıp reklamı boşa izletirdi.

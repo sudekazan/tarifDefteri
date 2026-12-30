@@ -411,14 +411,19 @@ class TarifEklemeAkisi {
   /// denenir.
   void _watchAdForBonusUse(String input, bool isUrl) {
     bool rewardEarned = false;
+    final odulKodu = AdService.yeniOdulKodu();
     AdService.showRewardedAd(
       yer: 'klasor_ici',
+      odulKodu: odulKodu,
       onUserEarnedReward: (reward) {
         rewardEarned = true;
       },
       onAdClosed: () async {
         if (!rewardEarned) return; // Reklam tam izlenmeden kapatıldı
-        final sonuc = await _aiRecipeService.grantBonusUse(mod: AiModu.yemekAdi);
+        final sonuc = await _aiRecipeService.grantBonusUse(
+          mod: AiModu.yemekAdi,
+          odulKodu: odulKodu,
+        );
         if (sonuc.durum == BonusDurumu.sinirDoldu) {
           // Haftanın ek hakları bitmiş (ör. başka cihazda): tekrar denemek
           // aynı pencereyi açıp reklamı boşa izletirdi.
