@@ -261,7 +261,7 @@ class AiRecipeService {
       final kalan = data?['remaining'];
       return BonusHakSonucu(BonusDurumu.verildi, kalan is int ? kalan : null);
     }
-    debugPrint('grantBonusUse failed: $durumKodu $govde');
+    debugPrint('grantBonusUse failed: $durumKodu');
     if (durumKodu == 429 && data != null && data['rateLimited'] != true) {
       return const BonusHakSonucu(BonusDurumu.sinirDoldu);
     }

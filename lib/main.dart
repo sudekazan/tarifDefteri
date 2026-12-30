@@ -13,10 +13,12 @@ import 'sayfalar/ana_kabuk.dart';
 import 'services/revenuecat_service.dart';
 import 'services/review_service.dart';
 import 'screens/update_screen.dart';
+import 'utils/gunluk.dart';
 import 'widgets/bulut_hata_uyarisi.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  surumdeGunlukleriKapat();
 
   // Ekranlar dikey tasarlandı: telefon çevrilince yatay dönmesin. (iPad'de
   // çoklu görev desteği nedeniyle sistem bu kilidi uygulamaz; orada döner.)
