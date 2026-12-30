@@ -65,12 +65,13 @@ class AiLimitExceededException implements Exception {
 }
 
 class AiRecipeService {
-
-  // Platforma göre doğru localhost adresini bulur
-  String get _baseUrl {
-    // Uygulama yayına alındığı için artık tüm platformlarda canlı sunucuyu kullanıyoruz
-    return 'https://api.dijitaltarifdefteri.com.tr/api';
-  }
+  /// Yapay zekâ sunucusunun adresi. Başka bir sunucuyla denemek için derlerken
+  /// verilir: `--dart-define=API_ADRESI=http://localhost:3000/api`.
+  @visibleForTesting
+  static const String sunucuAdresi = String.fromEnvironment(
+    'API_ADRESI',
+    defaultValue: 'https://api.dijitaltarifdefteri.com.tr/api',
+  );
 
   Future<String> _getIdToken() async {
     User? user = FirebaseAuth.instance.currentUser;
@@ -97,7 +98,7 @@ class AiRecipeService {
     final idToken = await _getIdToken();
     return http
         .post(
-          Uri.parse('$_baseUrl/$yol'),
+          Uri.parse('$sunucuAdresi/$yol'),
           headers: {
             'Content-Type': 'application/json',
             'Authorization':
